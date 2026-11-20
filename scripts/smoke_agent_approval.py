@@ -1,4 +1,4 @@
-"""Run the isolated local agent approval and MCP redemption smoke check."""
+"""Run the isolated local agent approval HTTP and read-only MCP smoke check."""
 
 from __future__ import annotations
 
@@ -19,10 +19,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import httpx
-from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
 
-from aion.mcp_server import agent_stdio_environment
+from aion import mcp_server
 from smoke_owner_audit import (
     REQUEST_ID,
     assert_audit,
@@ -52,34 +50,8 @@ def smoke_agent_credentials(owner: str) -> tuple[str, str]:
     return token, "agent:smoke"
 
 
-async def discover_tools(environment: Mapping[str, str]) -> list[str]:
-    parameters = StdioServerParameters(
-        command=sys.executable,
-        args=["-m", "aion.mcp_server"],
-        env=dict(environment),
-    )
-    async with stdio_client(parameters) as streams:
-        read, write = streams
-        async with ClientSession(read, write) as mcp:
-            await mcp.initialize()
-            return [tool.name for tool in (await mcp.list_tools()).tools]
-
-
-async def call_agent_tool(
-    environment: Mapping[str, str],
-    name: str,
-    arguments: dict[str, str],
-):
-    parameters = StdioServerParameters(
-        command=sys.executable,
-        args=["-m", "aion.mcp_server"],
-        env=dict(environment),
-    )
-    async with stdio_client(parameters) as streams:
-        read, write = streams
-        async with ClientSession(read, write) as mcp:
-            await mcp.initialize()
-            return await mcp.call_tool(name, arguments)
+async def discover_tools() -> list[str]:
+    return [tool.name for tool in await mcp_server.mcp.list_tools()]
 
 
 def job_start_count(database: Path) -> int:
@@ -123,13 +95,12 @@ def assert_approval_audit(
         raise RuntimeError("Approval and runtime audit records did not correlate.")
 
 
-def assert_redemption_result(result: object, owner: str, agent: str) -> str:
-    if getattr(result, "is_error", True):
-        raise RuntimeError("Approved MCP redemption returned an error.")
-    content = getattr(result, "structured_content", None)
-    metadata = getattr(result, "meta", None) or {}
-    request_id = metadata.get("aion/request_id")
-    serialized = result.model_dump_json()
+def assert_redemption_result(response: httpx.Response, owner: str, agent: str) -> str:
+    if response.status_code != 200:
+        raise RuntimeError("Approved HTTP redemption returned an error.")
+    content = response.json()
+    request_id = response.headers.get("x-aion-request-id")
+    serialized = response.text
     if (
         not isinstance(content, dict)
         or content.get("ok") is not True
@@ -143,6 +114,22 @@ def assert_redemption_result(result: object, owner: str, agent: str) -> str:
     ):
         raise RuntimeError("MCP redemption returned an invalid or unsafe response.")
     return request_id
+
+
+async def agent_request(
+    runtime_url: str,
+    token: str,
+    execution_request_id: str | None = None,
+) -> httpx.Response:
+    path = "/agent/runtime-syntax-approvals"
+    if execution_request_id is not None:
+        path += f"/{execution_request_id}/redeem"
+    async with httpx.AsyncClient(base_url=runtime_url, timeout=35, trust_env=False) as client:
+        return await client.post(
+            path,
+            json={},
+            headers={"Authorization": f"Bearer {token}"},
+        )
 
 
 async def approve(
@@ -226,25 +213,14 @@ async def run_check(
                 raise RuntimeError("Boardroom exited before becoming ready.")
             await wait_for(f"{boardroom_url}/owner", "Boardroom")
 
-            agent_env = agent_stdio_environment({"AION_LOCAL_AGENT_TOKEN": agent})
-            if set(agent_env) != {"AION_MCP_MODE", "AION_LOCAL_AGENT_TOKEN"}:
-                raise RuntimeError("Agent MCP environment contains unexpected variables.")
-            owner_tools = await discover_tools(
-                {"AION_MCP_MODE": "owner", "AION_OWNER_TOKEN": owner}
-            )
-            agent_tools = await discover_tools(agent_env)
-            if owner_tools != ["runtime_status"] or agent_tools != [
-                "runtime_syntax_approval_request",
-                "runtime_syntax_approval_redeem",
-            ]:
+            owner_tools = await discover_tools()
+            if owner_tools != ["runtime_status"]:
                 raise RuntimeError("MCP discovery exposed an unexpected tool surface.")
 
-            submission = await call_agent_tool(
-                agent_env, "runtime_syntax_approval_request", {}
-            )
-            submission_data = submission.structured_content
+            submission = await agent_request(runtime_url, agent)
+            submission_data = submission.json()
             if (
-                submission.is_error
+                submission.status_code != 200
                 or not isinstance(submission_data, dict)
                 or not isinstance(
                     execution_request_id := submission_data.get("execution_request_id"), str
@@ -252,21 +228,17 @@ async def run_check(
                 or not REQUEST_ID.fullmatch(execution_request_id)
                 or submission_data.get("state") != "pending"
             ):
-                raise RuntimeError("Agent MCP submission did not create a pending request.")
+                raise RuntimeError("HTTP agent submission did not create a pending request.")
 
-            pending = await call_agent_tool(
-                agent_env,
-                "runtime_syntax_approval_redeem",
-                {"execution_request_id": execution_request_id},
-            )
-            pending_request_id = (pending.meta or {}).get("aion/request_id")
+            pending = await agent_request(runtime_url, agent, execution_request_id)
+            pending_request_id = pending.headers.get("x-aion-request-id")
             if (
-                not pending.is_error
+                pending.status_code == 200
                 or not isinstance(pending_request_id, str)
                 or not REQUEST_ID.fullmatch(pending_request_id)
                 or job_start_count(database) != 0
             ):
-                raise RuntimeError("Pending MCP redemption was not safely denied.")
+                raise RuntimeError("Pending HTTP redemption was not safely denied.")
 
             cookie = owner_session(owner)
             pending_audit = assert_audit(
@@ -279,11 +251,7 @@ async def run_check(
                 raise RuntimeError("Pending redemption audit did not record rejection.")
 
             await approve(boardroom_url, cookie, execution_request_id)
-            redeemed = await call_agent_tool(
-                agent_env,
-                "runtime_syntax_approval_redeem",
-                {"execution_request_id": execution_request_id},
-            )
+            redeemed = await agent_request(runtime_url, agent, execution_request_id)
             runtime_request_id = assert_redemption_result(redeemed, owner, agent)
             if job_start_count(database) != 1:
                 raise RuntimeError("Approved MCP redemption did not start exactly one job.")
@@ -298,16 +266,11 @@ async def run_check(
                 raise RuntimeError("Approved redemption audit did not record success.")
             assert_approval_audit(database, execution_request_id, runtime_request_id)
 
-            replay = await call_agent_tool(
-                agent_env,
-                "runtime_syntax_approval_redeem",
-                {"execution_request_id": execution_request_id},
-            )
-            if not replay.is_error or job_start_count(database) != 1:
-                raise RuntimeError("Replayed MCP redemption was not safely denied.")
+            replay = await agent_request(runtime_url, agent, execution_request_id)
+            if replay.status_code == 200 or job_start_count(database) != 1:
+                raise RuntimeError("Replayed HTTP redemption was not safely denied.")
             return {
                 "owner_mcp_discovery": owner_tools,
-                "agent_mcp_discovery": agent_tools,
                 "pending_redemption": "denied_without_job",
                 "approved_redemption": "succeeded_once",
                 "replay_redemption": "denied_without_second_job",

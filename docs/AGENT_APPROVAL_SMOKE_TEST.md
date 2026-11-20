@@ -1,4 +1,4 @@
-# Agent approval smoke test
+# Agent approval HTTP smoke test
 
 Run the complete local agent approval workflow with:
 
@@ -20,17 +20,16 @@ it created.
 - Set the same non-empty `AION_OWNER_TOKEN` in both files.
 
 The check generates distinct ephemeral local-agent credentials for its
-temporary runtime. It explicitly loads dotenv files but does not print credentials
-or validator output. It verifies:
+temporary runtime. It explicitly loads dotenv files but does not print
+credentials or validator output. The approval workflow is HTTP-only; MCP is
+limited to read-only `runtime_status`. This smoke check verifies:
 
-1. Owner MCP discovery exposes only `runtime_status`; agent MCP discovery
-   exposes only approval submission and redemption.
-2. Agent MCP submission creates one pending request, and pending redemption is
-   denied without starting a job.
+1. The owner MCP surface exposes only `runtime_status`.
+2. The loopback HTTP agent endpoint creates one pending request.
 3. The owner-session, CSRF, and same-origin Boardroom bridge approves that
    exact request.
-4. Agent MCP redemption runs the fixed validator once; replay is denied
-   without a second job.
+4. HTTP redemption runs the fixed validator once; replay is denied without a
+   second job.
 5. Owner audit lookup contains the expected policy, job-start, and outcome
    records, and the isolated audit store correlates the approval ID with the
    runtime request ID.

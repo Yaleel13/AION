@@ -18,8 +18,8 @@ returns the non-secret status snapshot as structured MCP content. Authorization
 failure and disconnection return MCP tool errors without a fabricated snapshot.
 The HTTP timeout is five seconds; proxies and redirects are disabled.
 
-This bridge exposes no shell, executor, mutation tools, or network listener.
-Existing browser WebMCP tools remain separate.
+This bridge exposes no shell, executor, mutation, approval-request, or
+network-listener tools. Existing browser WebMCP tools remain separate.
 
 The HTTP status handler now calls the shared `dispatch_capability("runtime_status")`
 path in `aion.capabilities`. It checks the existing capability catalog's
@@ -29,11 +29,11 @@ the latter still checks the existing owner token first. The stdio tool retains
 its fixed HTTP transport, argument-free name, status payload, and MCP error
 contract. It does not import the runtime registry or load dotenv files.
 
-Status dispatch has an explicitly registered read handler. Unknown names, unsupported
-actions, and denied catalog entries raise a structured-code dispatch exception
-without running the handler. Catalog membership does not enable a dispatcher
-handler. The fixed `runtime.syntax` HTTP job now uses the same resolver through
-an async adapter with the `execute` permission, but remains absent from MCP.
+Status dispatch has an explicitly registered read handler. Unknown names,
+unsupported actions, and denied catalog entries raise a structured-code
+dispatch exception without running the handler. Catalog membership does not
+enable a dispatcher handler. Fixed runtime syntax approval and execution
+remain HTTP-only and absent from MCP.
 
 The underlying runtime HTTP request is recorded in the existing owner audit
 history; see [runtime capability audit](CAPABILITY_AUDIT.md). The MCP payload
