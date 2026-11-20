@@ -1,10 +1,24 @@
+import {
+  capabilityReply,
+  isProjectStatusQuestion,
+  projectStatusReply,
+} from "@/lib/aion/project-status"
+import { LOCAL_HISTORY_LIMIT, recoveryTokenBudget } from "@/lib/aion/local-budget"
+
 export type LocalHistoryItem = { role: "user" | "assistant"; content: string }
 
 type OllamaChatResponse = {
   model?: string
   message?: { role?: string; content?: string }
   done?: boolean
+  done_reason?: string
+  eval_count?: number
   error?: string
+}
+
+type RuntimeStatusObservation = {
+  model?: string
+  runtimeAvailable: boolean
 }
 
 export type LocalReasoningResult = {
@@ -12,33 +26,15 @@ export type LocalReasoningResult = {
   responseId: null
   model: string
   runtime: "ollama-local" | "aion-local-self-model"
+  finishReason?: string
+  responseTokens?: number
 }
 
 const DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
 const DEFAULT_LOCAL_MODEL = "aion:latest"
 const DEFAULT_LOCAL_CONTEXT = 4096
+const DEFAULT_LOCAL_MAX_TOKENS = 256
 const DEFAULT_LOCAL_TIMEOUT_MS = 120_000
-
-const LOCAL_OS_CAPABILITY_REPLY = `I'm AION, the operating intelligence for this local AION OS environment.
-
-Right now I can:
-- Reason locally through Ollama using the configured AION model without requiring an API key.
-- Remember conversations through durable local memory.
-- Hear you through the EMEET microphone, transcribe locally with whisper.cpp, reason locally, speak with Piper, and play the reply through this machine's speakers.
-- Inspect this machine through controlled capabilities for system information, storage, memory, and running processes.
-- Inspect Git and this project with git status/diff plus project inspect, test, lint, and build actions.
-- Inspect local audio, camera, and media runtime availability.
-- Open the controlled Terminal workspace and use approved typed actions rather than an unrestricted shell.
-- Use the owner-only Boardroom for private strategy and oversight.
-
-My current limits are deliberate:
-- I do not have arbitrary shell access, sudo, or root escalation.
-- I do not accept caller-supplied commands, arguments, device paths, or shell fragments through the local executor.
-- Camera devices can be inventoried, but general visual understanding is not operational yet.
-- Email, SMS, and phone calling are not connected yet.
-- I will not claim that I researched the web, deployed something, sent a message, published, purchased, or changed an external system unless a connected tool actually confirms it.
-
-So I'm more than a generic conversational assistant: I'm the local reasoning, memory, voice, and controlled-execution layer of AION OS, with owner control kept above automation.`
 
 const LOCAL_OS_CAPABILITY_CONTEXT = `Current AION OS runtime capabilities on this machine:
 
@@ -88,6 +84,58 @@ function ollamaUrl(): string {
   return (process.env.AION_OLLAMA_URL ?? DEFAULT_OLLAMA_URL).trim().replace(/\/+$/, "")
 }
 
+function runtimeStatusUrl(): string | null {
+  try {
+    const runtime = new URL(process.env.AION_RUNTIME_URL ?? "http://127.0.0.1:8000")
+    if (
+      !["http:", "https:"].includes(runtime.protocol) ||
+      !["127.0.0.1", "localhost", "::1", "[::1]"].includes(runtime.hostname) ||
+      runtime.username ||
+      runtime.password ||
+      runtime.search ||
+      runtime.hash ||
+      (runtime.pathname !== "/" && runtime.pathname !== "")
+    ) {
+      return null
+    }
+    return `${runtime.origin}/runtime/status`
+  } catch {
+    return null
+  }
+}
+
+async function observeRuntimeStatus(): Promise<RuntimeStatusObservation> {
+  const url = runtimeStatusUrl()
+  if (!url) return { runtimeAvailable: false }
+
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 750)
+  try {
+    const response = await fetch(url, {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+    if (!response.ok) return { runtimeAvailable: false }
+    const data = (await response.json()) as {
+      ok?: unknown
+      providers?: {
+        local_intelligence?: {
+          model?: unknown
+        }
+      }
+    }
+    const model = data.providers?.local_intelligence?.model
+    return {
+      runtimeAvailable: data.ok === true,
+      model: typeof model === "string" && model.trim() ? model.trim() : undefined,
+    }
+  } catch {
+    return { runtimeAvailable: false }
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
 export function localModel(): string {
   return process.env.AION_LOCAL_MODEL?.trim() || DEFAULT_LOCAL_MODEL
 }
@@ -116,50 +164,85 @@ export async function generateLocalReply(args: {
   history: LocalHistoryItem[]
   systemInstructions: string
 }): Promise<LocalReasoningResult> {
-  const model = localModel()
+  const configuredModel = localModel()
+  const selfCapabilityQuestion = isSelfCapabilityQuestion(args.message)
+  const projectStatusQuestion = isProjectStatusQuestion(args.message)
+  const runtimeObservation: RuntimeStatusObservation = selfCapabilityQuestion || projectStatusQuestion
+    ? await observeRuntimeStatus()
+    : { runtimeAvailable: false }
+  const model = configuredModel
+  const reportedModel = runtimeObservation.model || configuredModel
+  const context = positiveInt(process.env.AION_LOCAL_CONTEXT, DEFAULT_LOCAL_CONTEXT)
+  const maxTokens = positiveInt(process.env.AION_LOCAL_MAX_TOKENS, DEFAULT_LOCAL_MAX_TOKENS)
+  const snapshot = {
+    model: reportedModel,
+    modelSource: runtimeObservation.model ? "live-runtime-status" as const : "configured-aion-local-model" as const,
+    localRuntimeEnabled: localRuntimeEnabled(),
+    context,
+    maxTokens,
+    runtimeAvailable: runtimeObservation.runtimeAvailable,
+    deviceReadiness: "unverified" as const,
+  }
 
-  if (isSelfCapabilityQuestion(args.message)) {
+  if (selfCapabilityQuestion) {
     return {
-      reply: LOCAL_OS_CAPABILITY_REPLY,
+      reply: capabilityReply(snapshot),
       responseId: null,
       model,
       runtime: "aion-local-self-model",
+      finishReason: "stop",
     }
   }
 
-  const context = positiveInt(process.env.AION_LOCAL_CONTEXT, DEFAULT_LOCAL_CONTEXT)
+  if (projectStatusQuestion) {
+    return {
+      reply: projectStatusReply(snapshot),
+      responseId: null,
+      model,
+      runtime: "aion-local-self-model",
+      finishReason: "stop",
+    }
+  }
+
   const timeoutMs = positiveInt(process.env.AION_OLLAMA_TIMEOUT_MS, DEFAULT_LOCAL_TIMEOUT_MS)
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), timeoutMs)
 
   try {
-    const response = await fetch(`${ollamaUrl()}/api/chat`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model,
-        messages: [
-          {
-            role: "system",
-            content: `${args.systemInstructions}\n\n${LOCAL_OS_CAPABILITY_CONTEXT}`,
+    const request = async (numPredict: number): Promise<OllamaChatResponse> => {
+      const response = await fetch(`${ollamaUrl()}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model,
+          messages: [
+            {
+              role: "system",
+              content: `${args.systemInstructions}\n\n${LOCAL_OS_CAPABILITY_CONTEXT}`,
+            },
+            ...args.history.slice(-LOCAL_HISTORY_LIMIT),
+            { role: "user", content: args.message },
+          ],
+          stream: false,
+          keep_alive: "30m",
+          options: {
+            num_ctx: context,
+            num_predict: numPredict,
+            temperature: 0.4,
           },
-          ...args.history.slice(-12),
-          { role: "user", content: args.message },
-        ],
-        stream: false,
-        keep_alive: "30m",
-        options: {
-          num_ctx: context,
-          temperature: 0.4,
-        },
-      }),
-      cache: "no-store",
-      signal: controller.signal,
-    })
+        }),
+        cache: "no-store",
+        signal: controller.signal,
+      })
+      const data = (await response.json()) as OllamaChatResponse
+      if (!response.ok) throw new Error(data.error || `Ollama returned HTTP ${response.status}`)
+      return data
+    }
 
-    const data = (await response.json()) as OllamaChatResponse
-    if (!response.ok) {
-      throw new Error(data.error || `Ollama returned HTTP ${response.status}`)
+    let data = await request(maxTokens)
+    const recoveryBudget = recoveryTokenBudget(maxTokens, data.done_reason)
+    if (recoveryBudget > maxTokens) {
+      data = await request(recoveryBudget)
     }
 
     const reply = data.message?.content?.trim()
@@ -170,6 +253,8 @@ export async function generateLocalReply(args: {
       responseId: null,
       model: data.model?.trim() || model,
       runtime: "ollama-local",
+      finishReason: data.done_reason,
+      responseTokens: data.eval_count,
     }
   } finally {
     clearTimeout(timeout)

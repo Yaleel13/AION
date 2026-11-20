@@ -251,10 +251,13 @@ export async function POST(req: Request) {
         const detail = localError instanceof Error ? localError.message : String(localError)
         console.warn("[AION] Local Ollama reasoning failed:", detail)
         if (!cloudFallbackConfigured()) {
+          const timedOut = localError instanceof Error && localError.name === "AbortError"
           return Response.json(
             {
-              error: `AION's local reasoning provider is unavailable. Confirm Ollama is running and ${localModel()} is installed.`,
-              code: "AION_LOCAL_REASONING_PROVIDER_UNAVAILABLE",
+              error: timedOut
+                ? `AION's local reasoning request timed out. Confirm Ollama can answer with ${localModel()} within the configured timeout.`
+                : `AION's local reasoning provider is unavailable. Confirm Ollama is running and ${localModel()} is installed.`,
+              code: timedOut ? "AION_LOCAL_REASONING_TIMEOUT" : "AION_LOCAL_REASONING_PROVIDER_UNAVAILABLE",
               provider: "ollama",
               model: localModel(),
             },
