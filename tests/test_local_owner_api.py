@@ -97,6 +97,20 @@ async def test_authenticated_internal_conversation_uses_existing_local_service()
     assert response.json()['found'] is False
 
 
+async def test_authenticated_internal_conversation_accepts_ipv4_mapped_loopback():
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app, client=("::ffff:127.0.0.1", 123)),
+        base_url="http://test",
+    ) as client:
+        response = await client.post(
+            "/api/internal/conversation",
+            headers={"Authorization": "Bearer test-owner"},
+            json={"action": "load", "client_session_id": "mapped-loopback-session-001"},
+        )
+    assert response.status_code == 200
+    assert response.json()["found"] is False
+
+
 @pytest.mark.parametrize("action", ['load','append','search','remember','forget','replace','facts'])
 async def test_every_internal_memory_action_requires_bearer(action, monkeypatch):
     import aion.local_owner_api

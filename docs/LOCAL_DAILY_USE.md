@@ -36,11 +36,11 @@ Boardroom bridges. In separate terminals:
 
 ```bash
 .venv/bin/python run.py
-npm run dev
+npm run dev -- --port 3001
 ```
 
 The runtime defaults to `http://127.0.0.1:8000`; Boardroom runs through the
-Next.js app at `http://localhost:3000`. Stop each foreground service with
+Next.js app at `http://127.0.0.1:3001` for the reviewed local path. Stop each foreground service with
 `Ctrl-C` in its own terminal. Do not use broad process-kill commands.
 
 Check runtime health at `http://127.0.0.1:8000/health` and use the Boardroom

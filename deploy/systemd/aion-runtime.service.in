@@ -1,0 +1,20 @@
+# Managed by AION scripts/manage_user_services.sh
+[Unit]
+Description=AION local FastAPI runtime
+After=default.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/AION
+EnvironmentFile=%h/AION/.env
+ExecStart=%h/AION/.venv/bin/python -m uvicorn run:app --host 127.0.0.1 --port 8000
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+KillSignal=SIGTERM
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077
+
+[Install]
+WantedBy=default.target

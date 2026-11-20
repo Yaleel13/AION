@@ -27,6 +27,7 @@ from aion.http_errors import owner_request_error, upstream_provider_error
 from aion.opportunity_store import OpportunityStore
 from aion.services import query_chatgpt, query_gemini
 from aion.stripe_runtime import StripeRuntime
+from aion.network import is_loopback_host
 
 
 def _moltbook_health() -> dict:
@@ -113,7 +114,7 @@ async def local_executive_capabilities(http_request: Request) -> dict:
     from aion.local_executor import CAPABILITIES, executor_status
 
     client_host = http_request.client.host if http_request.client else None
-    if client_host not in {"127.0.0.1", "::1"}:
+    if not is_loopback_host(client_host):
         raise HTTPException(status_code=403, detail="Local Executive is loopback-only")
 
     status = executor_status()
@@ -151,7 +152,7 @@ async def local_executive_execute(
 
     _require_owner(authorization)
     client_host = http_request.client.host if http_request.client else None
-    if client_host not in {"127.0.0.1", "::1"}:
+    if not is_loopback_host(client_host):
         raise HTTPException(status_code=403, detail="Local Executive is loopback-only")
 
     capability = body.capability.strip()
@@ -247,7 +248,7 @@ def _require_local_agent(authorization: str | None, http_request: Request) -> st
     if (os.getenv("AION_RUNTIME_MODE") or "").strip().lower() != "local":
         raise HTTPException(status_code=503, detail="Local agent approvals are not enabled")
     host = http_request.client.host if http_request.client else None
-    if host not in {"127.0.0.1", "::1"}:
+    if not is_loopback_host(host):
         raise HTTPException(status_code=403, detail="Local agent approvals are loopback-only")
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Missing bearer token")
@@ -425,7 +426,7 @@ async def owner_voice_turn(
 ) -> dict:
     _require_owner(authorization)
     client_host = http_request.client.host if http_request.client else None
-    if client_host not in {"127.0.0.1", "::1"}:
+    if not is_loopback_host(client_host):
         raise HTTPException(status_code=403, detail="Local voice is loopback-only")
     if http_request.query_params:
         raise HTTPException(status_code=400, detail="Voice turn accepts no parameters")
@@ -542,7 +543,7 @@ async def local_executive_validate(
 
     _require_owner(authorization)
     host = http_request.client.host if http_request.client else None
-    if host not in {"127.0.0.1", "::1"}:
+    if not is_loopback_host(host):
         raise HTTPException(status_code=403, detail="Local Executive is loopback-only")
     if not local_executor_available() or os.name != "posix":
         raise HTTPException(status_code=503, detail="Local validation is not enabled")
@@ -576,7 +577,7 @@ async def local_executive_tests(
 
     _require_owner(authorization)
     host = http_request.client.host if http_request.client else None
-    if host not in {"127.0.0.1", "::1"}:
+    if not is_loopback_host(host):
         raise HTTPException(status_code=403, detail="Local Executive is loopback-only")
     if not local_executor_available() or os.name != "posix":
         raise HTTPException(status_code=503, detail="Local runtime tests are not enabled")

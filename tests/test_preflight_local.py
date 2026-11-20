@@ -80,10 +80,41 @@ def test_preflight_handles_dependency_timeout(monkeypatch, tmp_path):
 
 def test_preflight_reports_occupied_ports(monkeypatch, tmp_path):
     _ready(monkeypatch, tmp_path)
-    monkeypatch.setattr(preflight, "_port_occupant", lambda port: "unknown" if port == 8000 else "available")
+    monkeypatch.setattr(preflight, "_port_occupant", lambda port: "unknown" if port in {8000, 3001} else "available")
     report = preflight.collect(tmp_path)
     assert _status(report, "runtime-port") == "occupied-unknown"
+    assert _status(report, "boardroom-port") == "occupied-unknown"
     assert report["local_ready"] is False
+
+
+def test_preflight_accepts_ports_occupied_by_running_aion(monkeypatch, tmp_path):
+    _ready(monkeypatch, tmp_path)
+    monkeypatch.setattr(preflight, "_port_occupant", lambda _port: "aion")
+    report = preflight.collect(tmp_path)
+    assert _status(report, "runtime-port") == "occupied-aion"
+    assert _status(report, "boardroom-port") == "occupied-aion"
+    assert report["local_ready"] is True
+
+
+def test_preflight_ignores_unrelated_port_3000(monkeypatch, tmp_path):
+    _ready(monkeypatch, tmp_path)
+    monkeypatch.setattr(preflight, "_port_occupant", lambda port: "unknown" if port == 3000 else "available")
+    report = preflight.collect(tmp_path)
+    assert _status(report, "runtime-port") == "ok"
+    assert _status(report, "boardroom-port") == "ok"
+    assert report["local_ready"] is True
+
+
+def test_preflight_checks_selected_local_model(monkeypatch, tmp_path):
+    _ready(monkeypatch, tmp_path)
+    (tmp_path / ".env").write_text(
+        "AION_RUNTIME_MODE=local\n"
+        "AION_OWNER_TOKEN=secret-owner-token\n"
+        "AION_LOCAL_MODEL=llama3.2:1b-instruct-q4_K_M\n"
+    )
+    monkeypatch.setattr(preflight, "_ollama_models", lambda: {"llama3.2:1b-instruct-q4_K_M"})
+    report = preflight.collect(tmp_path)
+    assert _status(report, "ollama") == "ok"
 
 
 def test_preflight_identifies_runtime_health_without_probing_unknown_listeners(monkeypatch):
@@ -95,6 +126,18 @@ def test_preflight_identifies_runtime_health_without_probing_unknown_listeners(m
     )
     assert preflight._port_occupant(8000) == "aion"
     assert preflight._port_occupant(3000) == "unknown"
+
+
+def test_preflight_identifies_boardroom_health_without_probing_unknown_listeners(monkeypatch):
+    monkeypatch.setattr(preflight, "_port_available", lambda _port: False)
+    monkeypatch.setattr(
+        preflight,
+        "_loopback_json",
+        lambda url, timeout: {"configured": True, "authenticated": False}
+        if url.endswith("/api/aion/owner-session")
+        else None,
+    )
+    assert preflight._port_occupant(3001) == "aion"
 
 
 def test_preflight_reports_ollama_and_emeet_absence(monkeypatch, tmp_path):

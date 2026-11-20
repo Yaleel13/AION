@@ -20,10 +20,13 @@ VENV_PYTHON = ROOT / ".venv/bin/python"
 REQUIRED_PYTHON_MODULES = ("fastapi", "httpx", "mcp", "dotenv")
 REQUIRED_NODE_FILES = ("package.json", "node_modules")
 OLLAMA_TAGS_URL = "http://127.0.0.1:11434/api/tags"
+RUNTIME_PORT = 8000
+BOARDROOM_PORT = 3001
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 CONFIG_LINE = re.compile(r"(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)")
 CONFIG_KEYS = frozenset({
     "AION_AUDIO_CAPTURE_ENABLED",
+    "AION_LOCAL_MODEL",
     "AION_OWNER_TOKEN",
     "AION_RUNTIME_MODE",
 })
@@ -125,9 +128,17 @@ def _ollama_models() -> set[str] | None:
 def _port_occupant(port: int) -> str:
     if _port_available(port):
         return "available"
-    if port == 8000:
+    if port == RUNTIME_PORT:
         health = _loopback_json("http://127.0.0.1:8000/health", timeout=1)
         if health and health.get("status") == "ok" and health.get("runtime") == "agent-v1":
+            return "aion"
+    if port == BOARDROOM_PORT:
+        session = _loopback_json("http://127.0.0.1:3001/api/aion/owner-session", timeout=1)
+        if (
+            session
+            and isinstance(session.get("configured"), bool)
+            and isinstance(session.get("authenticated"), bool)
+        ):
             return "aion"
     return "unknown"
 
@@ -177,7 +188,7 @@ def collect(root: Path = ROOT) -> dict[str, Any]:
         "Node and local frontend dependencies are available." if not missing_node and shutil.which("node") else "Node or node_modules is unavailable.",
         "Run npm ci after reviewing the lockfile." if missing_node or not shutil.which("node") else "No action required.",
     ))
-    for label, port in (("runtime-port", 8000), ("boardroom-port", 3000)):
+    for label, port in (("runtime-port", RUNTIME_PORT), ("boardroom-port", BOARDROOM_PORT)):
         occupant = _port_occupant(port)
         checks.append(_check(
             label, "ok" if occupant == "available" else f"occupied-{occupant}",
@@ -200,13 +211,18 @@ def collect(root: Path = ROOT) -> dict[str, Any]:
         ),
         "Set matching owner tokens privately in .env and .env.local and enable AION_RUNTIME_MODE=local when ready.",
     ))
+    selected_model = (
+        local_env.get("AION_LOCAL_MODEL")
+        or env.get("AION_LOCAL_MODEL")
+        or "aion:latest"
+    ).strip()
     models = _ollama_models()
     if models is None:
         checks.append(_check("ollama", "unavailable", "Ollama did not answer on loopback.", "Start Ollama and verify http://127.0.0.1:11434/api/tags."))
-    elif "aion:latest" not in models:
-        checks.append(_check("ollama", "missing", "Ollama is reachable but aion:latest is not installed.", "Create or pull the approved local AION model."))
+    elif selected_model not in models:
+        checks.append(_check("ollama", "missing", f"Ollama is reachable but {selected_model} is not installed.", "Install the selected local model before starting AION."))
     else:
-        checks.append(_check("ollama", "ok", "Loopback Ollama and aion:latest are available.", "No action required."))
+        checks.append(_check("ollama", "ok", f"Loopback Ollama and {selected_model} are available.", "No action required."))
     missing_voice = [str(path) for path in VOICE_FILES if not path.is_file()]
     voice_tools_ready = all(shutil.which(tool) for tool in VOICE_TOOLS)
     capture_enabled = local_mode and env.get("AION_AUDIO_CAPTURE_ENABLED", "").strip().lower() in {"1", "true", "yes", "on"}
@@ -224,7 +240,12 @@ def collect(root: Path = ROOT) -> dict[str, Any]:
         "Install/configure the required voice tools and models, then enable capture only before an explicit owner-initiated test.",
         "voice",
     ))
-    local_ready = all(item["status"] == "ok" for item in checks if item["scope"] == "startup")
+    local_ready = all(
+        item["status"] == "ok"
+        or (item["name"] in {"runtime-port", "boardroom-port"} and item["status"] == "occupied-aion")
+        for item in checks
+        if item["scope"] == "startup"
+    )
     voice_ready = all(item["status"] == "ok" for item in checks if item["scope"] == "voice")
     return {
         "ok": local_ready,

@@ -11,6 +11,7 @@ from fastapi.routing import APIRoute
 from starlette.responses import JSONResponse
 
 from aion.local_memory import LocalMemoryRequest, handle_local_memory
+from aion.network import is_loopback_host
 
 # Fixed surface only. Each handler retains its existing bearer-token policy,
 # approval requirements, and execution gates.
@@ -59,7 +60,7 @@ async def require_local_owner_runtime(request: Request) -> None:
     if (os.getenv("AION_RUNTIME_MODE") or "").strip().lower() != "local":
         raise HTTPException(status_code=503, detail="Local owner runtime is not enabled")
     host = request.client.host if request.client else None
-    if host not in {"127.0.0.1", "::1"}:
+    if not is_loopback_host(host):
         raise HTTPException(status_code=403, detail="Local owner runtime is loopback-only")
     token = (os.getenv("AION_OWNER_TOKEN") or "").strip()
     if not token:
