@@ -22,7 +22,8 @@ function harness(upstream = () => Response.json({ request_id: id, events: [event
     })
     return loadedModule.exports
   }
-  const session = load("lib/aion/owner-session.ts", { "./request-headers": load("lib/aion/request-headers.ts") })
+  const ownerToken = load("lib/aion/owner-token.ts")
+  const session = load("lib/aion/owner-session.ts", { "./request-headers": load("lib/aion/request-headers.ts"), "./owner-token": ownerToken })
   const route = load("app/api/owner/audit/route.ts", {
     "@/lib/aion/owner-session": session,
     "@/lib/aion/runtime-correlation": load("lib/aion/runtime-correlation.ts"),

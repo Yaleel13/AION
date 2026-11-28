@@ -27,7 +27,8 @@ function harness() {
   }
 
   const headers = load("lib/aion/request-headers.ts")
-  const session = load("lib/aion/owner-session.ts", { "./request-headers": headers })
+  const ownerToken = load("lib/aion/owner-token.ts")
+  const session = load("lib/aion/owner-session.ts", { "./request-headers": headers, "./owner-token": ownerToken })
   const route = load("app/api/aion/owner-session/route.ts", {
     "@/lib/aion/owner-session": session,
   })

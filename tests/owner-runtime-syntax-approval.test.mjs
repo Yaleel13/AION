@@ -42,6 +42,7 @@ function harness(overrides = {}, upstream = () => Response.json(approval)) {
   }
   const session = load("lib/aion/owner-session.ts", {
     "./request-headers": load("lib/aion/request-headers.ts"),
+    "./owner-token": load("lib/aion/owner-token.ts"),
   })
   const route = load("app/api/owner/runtime/syntax/approvals/[executionRequestId]/route.ts", {
     "@/lib/aion/owner-session": session,

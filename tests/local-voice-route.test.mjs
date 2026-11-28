@@ -22,7 +22,8 @@ function loadVoiceRoute() {
     return loadedModule.exports
   }
   const requestHeaders = load("lib/aion/request-headers.ts")
-  const ownerSession = load("lib/aion/owner-session.ts", { "./request-headers": requestHeaders })
+  const ownerToken = load("lib/aion/owner-token.ts")
+  const ownerSession = load("lib/aion/owner-session.ts", { "./request-headers": requestHeaders, "./owner-token": ownerToken })
   const correlation = load("lib/aion/runtime-correlation.ts")
   const loadedModule = { exports: {} }
   const code = ts.transpileModule(readFileSync("app/api/aion/voice/route.ts", "utf8"), {

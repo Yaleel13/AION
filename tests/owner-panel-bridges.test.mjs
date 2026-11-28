@@ -27,7 +27,8 @@ function bridge(name, upstream = () => Response.json({ ok: true })) {
     return loaded.exports
   }
   const headers = load("lib/aion/request-headers.ts")
-  const session = load("lib/aion/owner-session.ts", { "./request-headers": headers })
+  const ownerToken = load("lib/aion/owner-token.ts")
+  const session = load("lib/aion/owner-session.ts", { "./request-headers": headers, "./owner-token": ownerToken })
   const upstreamBoundary = load("lib/aion/owner-upstream.ts")
   const route = load(`app/api/owner/${name}/route.ts`, {
     "@/lib/aion/owner-session": session, "@/lib/aion/owner-upstream": upstreamBoundary,

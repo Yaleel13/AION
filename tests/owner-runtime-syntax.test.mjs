@@ -28,7 +28,8 @@ function harness(overrides = {}, upstream = async () => Response.json({
     return loadedModule.exports
   }
   const sharedHeaders = load("lib/aion/request-headers.ts")
-  const session = load("lib/aion/owner-session.ts", { "./request-headers": sharedHeaders })
+  const ownerToken = load("lib/aion/owner-token.ts")
+  const session = load("lib/aion/owner-session.ts", { "./request-headers": sharedHeaders, "./owner-token": ownerToken })
   const correlation = load("lib/aion/runtime-correlation.ts")
   const route = load("app/api/owner/runtime/syntax/route.ts", {
     "@/lib/aion/owner-session": session, "@/lib/aion/runtime-correlation": correlation,

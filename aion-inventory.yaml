@@ -1,5 +1,5 @@
 version: 1
-generated_at: '2026-11-04T06:38:41.130581+00:00'
+generated_at: '2026-11-20T17:53:28.367268+00:00'
 repository: Yaleel13/AION
 surfaces:
   fastapi_routes:
@@ -278,6 +278,10 @@ surfaces:
     owner: nextjs
   - path: /api/aion/voice
     handler: app/api/aion/voice/route.ts
+    methods: GET,POST,PATCH,DELETE
+    owner: nextjs
+  - path: /api/owner/[...path]
+    handler: app/api/owner/[...path]/route.ts
     methods: GET,POST,PATCH,DELETE
     owner: nextjs
   - path: /api/owner/acceptance

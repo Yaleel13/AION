@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { Loader2, RefreshCw } from "lucide-react"
 import { defer } from "@/lib/defer"
+import { AION_REQUEST_HEADER } from "@/lib/aion/request-headers"
 
 type PaymentOrder = {
   order_id: string
@@ -68,7 +69,7 @@ export function OwnerPaymentOrders() {
     try {
       const response = await fetch("/api/owner/fulfill/paid-orders", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...AION_REQUEST_HEADER },
       })
       const body = (await response.json()) as FulfillResponse
       if (!response.ok) throw new Error(body.error || `Fulfillment failed (${response.status})`)

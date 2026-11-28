@@ -159,6 +159,7 @@ export function TerminalWorkspace({
 
       const response = await fetch("/api/aion/owner-session", {
         cache: "no-store",
+        credentials: "same-origin",
       })
 
       setSession((await response.json()) as SessionState)
@@ -184,6 +185,7 @@ export function TerminalWorkspace({
     try {
       const response = await fetch("/api/aion/owner-session", {
         method: "POST",
+        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token: token.trim() }),
       })
@@ -218,6 +220,7 @@ export function TerminalWorkspace({
   const lock = useCallback(async () => {
     await fetch("/api/aion/owner-session", {
       method: "DELETE",
+    credentials: "same-origin",
     }).catch(() => undefined)
 
     setSession((current) => ({
@@ -278,7 +281,9 @@ export function TerminalWorkspace({
   }, [])
 
   const headerStatus = localMode
-    ? "Local Executive ready"
+    ? session.authenticated
+      ? "Local Executive ready"
+      : "Local owner locked"
     : session.authenticated
       ? "Sandbox ready"
       : "Owner locked"
@@ -340,17 +345,15 @@ export function TerminalWorkspace({
                 </button>
               ))}
 
-              {!localMode ? (
-                <button
-                  type="button"
-                  onClick={lock}
-                  disabled={running !== null}
-                  className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"
-                >
-                  <LockKeyhole className="h-3.5 w-3.5" />
-                  Lock executor
-                </button>
-              ) : null}
+              <button
+                type="button"
+                onClick={lock}
+                disabled={running !== null}
+                className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"
+              >
+                <LockKeyhole className="h-3.5 w-3.5" />
+                Lock executor
+              </button>
             </div>
 
             {result ? (
@@ -388,19 +391,22 @@ ${command.stdout || command.stderr || "(no output)"}${
             </div>
 
             <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-              Enter the AION owner token you stored in Vercel. It
-              is sent only to AION over HTTPS to create an HttpOnly
-              owner session and is not saved in browser storage.
+              {localMode
+                ? "Enter the owner token configured for this local AION checkout. It is sent only to the loopback Boardroom to create an HttpOnly owner session and is not saved in browser storage."
+                : "Enter the AION owner token you stored in Vercel. It is sent only to AION over HTTPS to create an HttpOnly owner session and is not saved in browser storage."}
             </p>
 
-            <div className="mt-4 flex gap-2">
+            <form
+              className="mt-4 flex gap-2"
+              onSubmit={(event) => {
+                event.preventDefault()
+                void unlock()
+              }}
+            >
               <input
                 type="password"
                 value={token}
                 onChange={(event) => setToken(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") void unlock()
-                }}
                 autoComplete="off"
                 spellCheck={false}
                 placeholder="AION owner token"
@@ -408,8 +414,7 @@ ${command.stdout || command.stderr || "(no output)"}${
               />
 
               <button
-                type="button"
-                onClick={unlock}
+                type="submit"
                 disabled={
                   !token.trim() || loading || !session.configured
                 }
@@ -417,7 +422,7 @@ ${command.stdout || command.stderr || "(no output)"}${
               >
                 Unlock executor
               </button>
-            </div>
+            </form>
 
             {!session.configured ? (
               <p className="mt-3 text-xs text-caution">

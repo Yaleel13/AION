@@ -1,7 +1,9 @@
 import { createHmac, timingSafeEqual } from "node:crypto"
+import { normalizeOwnerTokenInput } from "./owner-token"
 
 export const OWNER_SESSION_COOKIE = "aion_owner_session"
 const OWNER_SESSION_CONTEXT = "aion-owner-session-v1"
+export { normalizeOwnerTokenInput } from "./owner-token"
 
 function ownerToken() {
   return (process.env.AION_OWNER_TOKEN ?? "").trim()
@@ -21,8 +23,9 @@ export function ownerSessionConfigured() {
 
 export function verifyOwnerToken(provided: string) {
   const expected = ownerToken()
-  if (!expected || !provided) return false
-  const left = Buffer.from(provided)
+  const normalized = normalizeOwnerTokenInput(provided)
+  if (!expected || !normalized) return false
+  const left = Buffer.from(normalized)
   const right = Buffer.from(expected)
   if (left.length !== right.length) return false
   return timingSafeEqual(left, right)

@@ -2,28 +2,13 @@ import {
   OWNER_SESSION_COOKIE,
   createOwnerSessionValue,
   hasValidOwnerSession,
+  normalizeOwnerTokenInput,
   ownerSessionConfigured,
   verifyOwnerToken,
 } from "@/lib/aion/owner-session"
 
 const COOKIE_MAX_AGE_SECONDS = 8 * 60 * 60
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"])
-
-function submittedOwnerToken(value: string) {
-  const trimmed = value.trim()
-  const assignment = /^AION_OWNER_TOKEN\s*=\s*(.*)$/.exec(trimmed)
-  if (!assignment) return trimmed
-
-  const configured = assignment[1].trim()
-  if (
-    configured.length >= 2
-    && (configured.startsWith("\"") && configured.endsWith("\"")
-      || configured.startsWith("'") && configured.endsWith("'"))
-  ) {
-    return configured.slice(1, -1)
-  }
-  return configured
-}
 
 function cookieAttributes(request: Request, maxAge: number) {
   let secure = true
@@ -67,7 +52,7 @@ export async function POST(req: Request) {
   if (!body || typeof body !== "object" || Array.isArray(body) || !("token" in body) || typeof body.token !== "string") {
     return Response.json({ error: "An owner token is required." }, { status: 400 })
   }
-  if (!verifyOwnerToken(submittedOwnerToken(body.token))) {
+  if (!verifyOwnerToken(normalizeOwnerTokenInput(body.token))) {
     return Response.json({ error: "Invalid owner token." }, { status: 403 })
   }
 
