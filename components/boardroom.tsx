@@ -1,5 +1,6 @@
 "use client"
 
+import { AION_CANON_PORTRAIT } from "@/lib/aion/canon-portrait"
 import Image from "next/image"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import {
@@ -152,9 +153,9 @@ export function Boardroom({ presence, working, focus, onSubmit, onVoiceToggle, v
         </button>
 
         <div className="mx-auto flex max-w-4xl flex-col items-center text-center pt-8 sm:pt-0">
-          <div className="relative h-24 w-24 overflow-hidden rounded-full border border-cyan/25 bg-cyan/5 shadow-[0_0_42px_rgba(0,190,255,.14)] sm:h-28 sm:w-28">
-            <Image src="/aion-portrait" alt="Aion" unoptimized fill sizes="(min-width: 640px) 112px, 96px" className="object-cover object-top" />
-            <div className="pointer-events-none absolute inset-0 rounded-full ring-1 ring-inset ring-white/5" aria-hidden />
+          <div className="relative h-24 w-24 overflow-hidden rounded-xl border border-cyan/25 bg-cyan/5 shadow-[0_0_42px_rgba(0,190,255,.14)] sm:h-28 sm:w-28">
+            <Image src={AION_CANON_PORTRAIT.src} alt="Aion" unoptimized fill sizes="(min-width: 640px) 112px, 96px" className="object-contain" />
+            <div className="pointer-events-none absolute inset-0 rounded-xl ring-1 ring-inset ring-white/5" aria-hidden />
           </div>
           <h1 className="mt-3 font-serif text-3xl font-light tracking-[0.12em] text-foreground sm:text-4xl sm:tracking-[0.14em]">BOARDROOM</h1>
           <p className="mt-1.5 text-[0.62rem] uppercase tracking-[0.22em] text-cyan/70 sm:mt-2 sm:text-[0.68rem] sm:tracking-[0.28em]">The deeper operational chamber</p>

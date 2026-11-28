@@ -103,7 +103,7 @@ export function AionLandingPortal({
           <div className="relative mx-auto mt-3 flex w-full max-w-[330px] items-start justify-center">
             <div className="absolute inset-x-5 top-8 h-52 rounded-full bg-blue-600/20 blur-3xl" aria-hidden />
             <Image
-              src="/aion-portrait"
+              src={AION_CANON_PORTRAIT.src}
               alt="AION"
               unoptimized
               width={AION_CANON_PORTRAIT.width}

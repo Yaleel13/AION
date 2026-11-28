@@ -451,6 +451,37 @@
         "title": "LocalValidationRequest",
         "type": "object"
       },
+      "ProjectLookupBody": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "maxLength": 8000,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "enum": [
+                  "aion",
+                  "elaria"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "ProjectLookupBody",
+        "type": "object"
+      },
       "RuntimeSyntaxApprovalDecision": {
         "additionalProperties": false,
         "properties": {
@@ -2890,6 +2921,71 @@
           }
         },
         "summary": "Run one paper-trading rebalance + mark"
+      }
+    },
+    "/owner/project-status": {
+      "post": {
+        "operationId": "owner_project_status_owner_project_status_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectLookupBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Owner Project Status Owner Project Status Post"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read grounded local project status"
       }
     },
     "/owner/revenue/attributed": {

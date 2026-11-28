@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 import httpx
 
 from aion import local_media
+from aion.project_status import Project, lookup_project
 from aion.local_intelligence import ollama_base_url
 from aion.local_voice import _whisper_binary, _whisper_model
 from aion.local_voice_turn import _piper_binary, _piper_voice, _voice_model_name
@@ -208,7 +209,7 @@ async def owner_voice_readiness() -> dict[str, Any]:
     return {"available": False, "reason": error} if error else {"available": True}
 
 
-async def run_owner_voice_turn() -> dict[str, Any]:
+async def run_owner_voice_turn(project: Project | None = None) -> dict[str, Any]:
     """Run one fixed capture, transcription, local reasoning, synthesis, and playback turn."""
     tools, error = await asyncio.to_thread(_configured)
     base_url = _ollama_url()
@@ -244,7 +245,8 @@ async def run_owner_voice_turn() -> dict[str, Any]:
                 transcript = ""
             if not transcript:
                 return {"ok": False, "status": "failed", "error": "No speech was recognized."}
-            reply = await _reply(client, base_url, transcript)
+            grounded = lookup_project(transcript, project)
+            reply = grounded["reply"] if grounded else await _reply(client, base_url, transcript)
             if reply is None:
                 return {"ok": False, "status": "failed", "error": "Ollama could not complete the voice reply."}
             reply_text = temporary / "reply.txt"
@@ -257,6 +259,7 @@ async def run_owner_voice_turn() -> dict[str, Any]:
                 return {"ok": False, "status": "failed", "error": "Speaker playback failed."}
     return {
         "ok": True, "status": "succeeded", "transcript": transcript, "reply": reply,
+        **({"project": grounded["project"]} if grounded else {}),
         "duration_ms": round((time.monotonic() - started) * 1000),
         "continuous_listening": False, "durable_memory_written": False,
     }

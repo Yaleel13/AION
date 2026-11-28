@@ -1,4 +1,5 @@
 import { generateText } from "ai"
+import { hasOwnerAccess } from "@/lib/aion/owner-session"
 import {
   cloudFallbackConfigured,
   generateLocalReply,
@@ -52,7 +53,7 @@ Operating principles:
 Voice: calm, precise, warm, scholarly, practical, and direct. Never pad for effect. Do not use emojis unless the user asks.`
 
 type HistoryItem = { role: "user" | "assistant"; content: string }
-type ChatBody = { message?: string; history?: HistoryItem[]; previousResponseId?: string; clientSessionId?: string }
+type ChatBody = { message?: string; history?: HistoryItem[]; previousResponseId?: string; clientSessionId?: string; project?: "aion" | "elaria" }
 type OpenAIResponse = { id?: string; output?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }>; error?: { message?: string } }
 type MemorySearchResult = { facts?: Array<{ id: number; content: string; category?: string | null; score?: number }>; history?: Array<{ id: number; content: string; score?: number }> }
 type MemoryActionResult = { remembered?: boolean; forgotten?: number; exact_match?: boolean; replaced?: boolean }
@@ -225,6 +226,23 @@ async function fallbackToGateway(req: Request, message: string, history: History
   }
 }
 
+async function readProjectStatus(req: Request, message: string, project: ChatBody["project"]) {
+  if (!hasOwnerAccess(req)) return null
+  const runtime = new URL(process.env.AION_RUNTIME_URL ?? "http://127.0.0.1:8000")
+  if (runtime.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(runtime.hostname)
+    || runtime.username || runtime.password) return null
+  const result = await fetch(new URL("/owner/project-status", runtime), {
+    method: "POST",
+    headers: { Authorization: `Bearer ${process.env.AION_OWNER_TOKEN ?? ""}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ message, project }),
+    redirect: "error",
+    cache: "no-store",
+    signal: AbortSignal.any([req.signal, AbortSignal.timeout(5_000)]),
+  })
+  if (!result.ok) throw new Error("Project records are unavailable.")
+  return await result.json() as { reply: string; project: "aion" | "elaria" | null } | null
+}
+
 export async function POST(req: Request) {
   try {
     const body = (await req.json()) as ChatBody
@@ -239,6 +257,21 @@ export async function POST(req: Request) {
         status: 429,
         headers: { "Content-Type": "application/json", "Retry-After": String(rl.retryAfterSeconds) },
       })
+    }
+
+    if (localRuntimeEnabled()) {
+      if (body.project !== undefined && body.project !== "aion" && body.project !== "elaria") {
+        return Response.json({ error: "Invalid project context." }, { status: 400 })
+      }
+      try {
+        const record = await readProjectStatus(req, message, body.project)
+        if (record) {
+          await persistTurn(req, body.clientSessionId, message, record.reply, { model: "project-records", runtime: "aion-project-records" })
+          return Response.json({ ...record, runtime: "aion-project-records", responseId: null })
+        }
+      } catch {
+        return Response.json({ error: "AION could not read its local project records. Check the local runtime." }, { status: 503 })
+      }
     }
 
     const priorHistory = (body.history ?? []).slice(-12)

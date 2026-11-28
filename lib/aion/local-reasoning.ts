@@ -1,7 +1,5 @@
 import {
   capabilityReply,
-  isProjectStatusQuestion,
-  projectStatusReply,
 } from "@/lib/aion/project-status"
 import { LOCAL_HISTORY_LIMIT, recoveryTokenBudget } from "@/lib/aion/local-budget"
 
@@ -166,8 +164,7 @@ export async function generateLocalReply(args: {
 }): Promise<LocalReasoningResult> {
   const configuredModel = localModel()
   const selfCapabilityQuestion = isSelfCapabilityQuestion(args.message)
-  const projectStatusQuestion = isProjectStatusQuestion(args.message)
-  const runtimeObservation: RuntimeStatusObservation = selfCapabilityQuestion || projectStatusQuestion
+  const runtimeObservation: RuntimeStatusObservation = selfCapabilityQuestion
     ? await observeRuntimeStatus()
     : { runtimeAvailable: false }
   const model = configuredModel
@@ -187,16 +184,6 @@ export async function generateLocalReply(args: {
   if (selfCapabilityQuestion) {
     return {
       reply: capabilityReply(snapshot),
-      responseId: null,
-      model,
-      runtime: "aion-local-self-model",
-      finishReason: "stop",
-    }
-  }
-
-  if (projectStatusQuestion) {
-    return {
-      reply: projectStatusReply(snapshot),
       responseId: null,
       model,
       runtime: "aion-local-self-model",

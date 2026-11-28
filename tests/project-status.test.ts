@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 // @ts-expect-error Node's strip-types runner resolves the source extension directly.
-import { capabilityReply, isProjectStatusQuestion, projectStatusContext, projectStatusReply } from "../lib/aion/project-status.ts"
+import { capabilityReply } from "../lib/aion/project-status.ts"
 // @ts-expect-error Node's strip-types runner resolves the source extension directly.
 import { recoveryTokenBudget } from "../lib/aion/local-budget.ts"
 
@@ -15,21 +15,6 @@ const snapshot = {
   runtimeAvailable: true,
   deviceReadiness: "unverified" as const,
 }
-
-test("recognizes project-status questions", () => {
-  assert.equal(isProjectStatusQuestion("Where are we in building your OS?"), true)
-  assert.equal(isProjectStatusQuestion("What is the weather today?"), false)
-})
-
-test("status source distinguishes active, unavailable, and planned work", () => {
-  const context = projectStatusContext(snapshot)
-  const reply = projectStatusReply(snapshot)
-  assert.match(context, /llama3\.2:1b-instruct-q4_K_M/)
-  assert.match(reply, /tested/i)
-  assert.match(reply, /unavailable|unverified/i)
-  assert.match(reply, /Planned/)
-  assert.doesNotMatch(reply, /proprietary model/i)
-})
 
 test("capability reply identifies local model and disconnected voice", () => {
   const reply = capabilityReply(snapshot)

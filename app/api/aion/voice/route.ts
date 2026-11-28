@@ -91,16 +91,20 @@ export async function POST(request: Request) {
   if (request.headers.get("origin") !== target.origin || new URL(request.url).search) {
     return NextResponse.json({ error: "Same-origin voice request required." }, { status: 403 })
   }
+  let context: { project?: "aion" | "elaria" }
   try {
     const body: unknown = await request.json()
-    if (!body || Array.isArray(body) || typeof body !== "object" || Object.keys(body).length) {
-      return NextResponse.json({ error: "Voice turn requires an empty JSON object." }, { status: 400 })
+    if (!body || Array.isArray(body) || typeof body !== "object"
+      || Object.keys(body).some(key => key !== "project")
+      || ("project" in body && body.project !== "aion" && body.project !== "elaria")) {
+      return NextResponse.json({ error: "Voice accepts only optional project context." }, { status: 400 })
     }
+    context = body
   } catch {
-    return NextResponse.json({ error: "Voice turn requires an empty JSON object." }, { status: 400 })
+    return NextResponse.json({ error: "Voice accepts only optional project context." }, { status: 400 })
   }
   try {
-    const response = await runtimeVoiceRequest("turn", request)
+    const response = await runtimeVoiceRequest("turn", request, context)
     if (!response) return NextResponse.json({ error: "Configure a loopback AION runtime URL." }, { status: 503 })
     const requestId = runtimeRequestId(response.headers.get("x-aion-request-id"))
     const data = await response.json() as Record<string, unknown>
@@ -110,6 +114,7 @@ export async function POST(request: Request) {
     }
     return NextResponse.json({
       transcript: data.transcript.slice(0, 2_000), reply: data.reply.slice(0, 2_000),
+      ...("project" in data ? { project: data.project } : {}),
       status: "succeeded", ...(requestId ? { requestId } : {}),
     }, { headers: { "Cache-Control": "no-store" } })
   } catch {
@@ -117,7 +122,7 @@ export async function POST(request: Request) {
   }
 }
 
-function runtimeVoiceRequest(action: "readiness" | "turn", request: Request) {
+function runtimeVoiceRequest(action: "readiness" | "turn", request: Request, context = {}) {
   const runtime = new URL(process.env.AION_RUNTIME_URL ?? "http://127.0.0.1:8000")
   if (runtime.protocol !== "http:" || !isLoopbackHostname(runtime.hostname) || runtime.username || runtime.password || runtime.search || runtime.hash || runtime.pathname !== "/") return null
   const capture = action === "turn"
@@ -128,7 +133,7 @@ function runtimeVoiceRequest(action: "readiness" | "turn", request: Request) {
       "Content-Type": "application/json",
       Authorization: `Bearer ${process.env.AION_OWNER_TOKEN ?? ""}`,
     },
-    ...(capture ? { method: "POST", body: "{}" } : {}),
+    ...(capture ? { method: "POST", body: JSON.stringify(context) } : {}),
     signal: AbortSignal.any([request.signal, AbortSignal.timeout(capture ? 460_000 : 12_000)]),
   })
 }

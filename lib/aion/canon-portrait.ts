@@ -1,5 +1,6 @@
-// Front-view bust cropped from 01_AION_Canonical_Design_Sheet.png.
+// AION MK I Cobalt Robot Portrait, with the original frame preserved.
 export const AION_CANON_PORTRAIT = {
-  width: 198,
-  height: 234,
+  src: "/aion-portrait?v=mk1-cobalt",
+  width: 1199,
+  height: 1312,
 } as const

@@ -29,8 +29,11 @@ const GREETING: Message = {
   serif: true,
 }
 
+type ProjectContext = "aion" | "elaria"
+
 type StoredConversation = {
   version: 2
+  project?: ProjectContext
   clientSessionId: string
   messages: Message[]
   previousResponseId: string | null
@@ -48,6 +51,7 @@ type DurableMemoryResponse = {
 }
 
 type LocalVoiceResponse = {
+  project?: ProjectContext | null
   available?: boolean
   reason?: string
   transcript?: string
@@ -79,6 +83,7 @@ export function AionShell({ desktop = false, initialMode = "conversation" }: { d
   const [voiceAvailable, setVoiceAvailable] = useState(false)
   const [voiceReason, setVoiceReason] = useState<string>()
   const [previousResponseId, setPreviousResponseId] = useState<string | null>(null)
+  const [project, setProject] = useState<ProjectContext>()
   const [clientSessionId, setClientSessionId] = useState<string | null>(null)
   const [conversationHydrated, setConversationHydrated] = useState(false)
   const busyRef = useRef(false)
@@ -137,6 +142,7 @@ export function AionShell({ desktop = false, initialMode = "conversation" }: { d
             version?: number
             clientSessionId?: string
           }
+          if (stored.project === "aion" || stored.project === "elaria") setProject(stored.project)
           if (Array.isArray(stored.messages) && stored.messages.length > 0) {
             localMessages = stored.messages.slice(-MAX_PERSISTED_MESSAGES)
           }
@@ -193,6 +199,7 @@ export function AionShell({ desktop = false, initialMode = "conversation" }: { d
 
     const stored: StoredConversation = {
       version: 2,
+      project,
       clientSessionId,
       messages: messages.slice(-MAX_PERSISTED_MESSAGES),
       previousResponseId,
@@ -203,7 +210,7 @@ export function AionShell({ desktop = false, initialMode = "conversation" }: { d
     } catch (error) {
       console.warn("[AION] Could not persist browser conversation:", error)
     }
-  }, [clientSessionId, conversationHydrated, messages, previousResponseId])
+  }, [clientSessionId, conversationHydrated, messages, previousResponseId, project])
 
   const presence: PresenceState = listening && working === "idle" ? "listening" : working
   const pushMessage = useCallback((m: Message) => setMessages((prev) => [...prev, m]), [])
@@ -238,13 +245,14 @@ export function AionShell({ desktop = false, initialMode = "conversation" }: { d
       const res = await fetch("/api/aion/voice", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...AION_REQUEST_HEADER },
-        body: "{}",
+        body: JSON.stringify({ project }),
       })
       const data = (await res.json()) as LocalVoiceResponse
       if (!res.ok || !data.transcript || !data.reply) {
         throw new Error(data.error || `AION local voice request failed (${res.status})`)
       }
 
+      if (data.project !== undefined) setProject(data.project ?? undefined)
       pushMessage({ id: uid(), role: "user", content: data.transcript })
       pushMessage({ id: uid(), role: "aion", content: data.reply })
       const effect = routeCommand(data.transcript).effect
@@ -283,7 +291,7 @@ export function AionShell({ desktop = false, initialMode = "conversation" }: { d
         busyRef.current = false
       }
     }
-  }, [listening, ownerAuthenticated, pushMessage, speaking, voiceAvailable])
+  }, [listening, ownerAuthenticated, project, pushMessage, speaking, voiceAvailable])
 
   const handleSend = useCallback(
     async (text: string) => {
@@ -364,15 +372,17 @@ export function AionShell({ desktop = false, initialMode = "conversation" }: { d
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             message: trimmed,
+            project,
             clientSessionId,
             history: boundedHistory,
             previousResponseId: previousResponseId ?? undefined,
           }),
         })
 
-        const data = (await res.json()) as { reply?: string; responseId?: string | null; error?: string }
+        const data = (await res.json()) as { reply?: string; project?: ProjectContext | null; responseId?: string | null; error?: string }
         if (!res.ok || !data.reply) throw new Error(data.error || `AION runtime request failed (${res.status})`)
 
+        if (data.project !== undefined) setProject(data.project ?? undefined)
         setPreviousResponseId(typeof data.responseId === "string" ? data.responseId : null)
         pushMessage({ id: uid(), role: "aion", content: data.reply })
       } catch (error) {
@@ -384,7 +394,7 @@ export function AionShell({ desktop = false, initialMode = "conversation" }: { d
         busyRef.current = false
       }
     },
-    [clientSessionId, desktop, messages, mode, ownerAuthenticated, previousResponseId, pushMessage],
+    [clientSessionId, desktop, messages, mode, ownerAuthenticated, previousResponseId, project, pushMessage],
   )
 
   const handleNewConversation = useCallback(() => {
@@ -396,6 +406,7 @@ export function AionShell({ desktop = false, initialMode = "conversation" }: { d
     }
     setMessages([GREETING])
     setPreviousResponseId(null)
+    setProject(undefined)
     setClientSessionId(createClientSessionId())
     setTerminalOpen(false)
     setMode("conversation")

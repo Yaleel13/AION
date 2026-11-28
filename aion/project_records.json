@@ -1,0 +1,24 @@
+{
+  "elaria": [
+    {
+      "date": "2026-09-03",
+      "source": "docs/revenue/2026-09-03-buyer-application-pack.md",
+      "complete": ["The portfolio record lists Elaria.app as a live full-stack product."],
+      "blockers": []
+    }
+  ],
+  "aion": [
+    {
+      "date": "2026-11-20",
+      "source": "docs/AION_LOCAL_FIRST_ROADMAP.md and recovery commit 518d5ba",
+      "complete": ["Loopback frontend and runtime, SQLite conversation storage, and WAL-safe backup and restore were implemented."],
+      "blockers": ["Simulated hardware integration was a prerequisite for physical robot integration."]
+    },
+    {
+      "date": "2026-11-28",
+      "source": "docs/AION_DESKTOP_VERIFICATION_2026-11-28.md",
+      "complete": ["The Linux Mint launcher, passwordless local Boardroom, canonical avatar and local text conversation were verified.", "A synthetic voice turn passed through Whisper, Ollama and Piper."],
+      "blockers": ["Physical microphone-to-speaker confirmation remains undocumented."]
+    }
+  ]
+}

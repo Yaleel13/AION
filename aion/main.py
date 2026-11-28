@@ -8,7 +8,9 @@ import os
 import re
 
 from fastapi import FastAPI, Header, HTTPException, Request
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
+from aion.project_status import Project, lookup_project
 
 from aion import config
 from aion.capability_audit import CapabilityAuditMiddleware
@@ -419,6 +421,27 @@ async def _run_local_syntax_execution(http_request: Request, execute) -> dict:
         await asyncio.gather(job, disconnected, return_exceptions=True)
 
 
+class ProjectContextBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    project: Project | None = None
+
+
+class ProjectLookupBody(ProjectContextBody):
+    message: str = Field(min_length=1, max_length=8000)
+
+
+@app.post("/owner/project-status", summary="Read grounded local project status")
+async def owner_project_status(
+    body: ProjectLookupBody,
+    http_request: Request,
+    authorization: str | None = Header(default=None),
+) -> dict | None:
+    _require_owner(authorization)
+    if not is_loopback_host(http_request.client.host if http_request.client else None):
+        raise HTTPException(status_code=403, detail="Local project status is loopback-only")
+    return lookup_project(body.message, body.project)
+
+
 @app.get("/owner/voice/readiness", summary="Check local voice prerequisites without recording")
 async def owner_voice_status(
     http_request: Request,
@@ -446,14 +469,12 @@ async def owner_voice_turn(
     if (os.getenv("AION_RUNTIME_MODE") or "").strip().lower() != "local":
         raise HTTPException(status_code=503, detail="Voice is unavailable")
     try:
-        body = await http_request.json()
-    except Exception:
-        raise HTTPException(status_code=400, detail="Voice turn requires an empty JSON object") from None
-    if body != {}:
-        raise HTTPException(status_code=400, detail="Voice turn requires an empty JSON object")
+        body = ProjectContextBody.model_validate(await http_request.json())
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=400, detail="Voice turn accepts only optional project context") from None
     from aion.owner_voice import run_owner_voice_turn
 
-    return await _run_local_syntax_execution(http_request, run_owner_voice_turn)
+    return await _run_local_syntax_execution(http_request, lambda: run_owner_voice_turn(body.project))
 
 
 @app.post(

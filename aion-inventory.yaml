@@ -1,5 +1,5 @@
 version: 1
-generated_at: '2026-11-28T20:14:38.144260+00:00'
+generated_at: '2026-11-28T21:08:19.615364+00:00'
 repository: Yaleel13/AION
 surfaces:
   fastapi_routes:
@@ -232,6 +232,11 @@ surfaces:
     path: /owner/paper/tick
     operation_id: owner_paper_tick_owner_paper_tick_post
     summary: Run one paper-trading rebalance + mark
+    owner: fastapi
+  - method: POST
+    path: /owner/project-status
+    operation_id: owner_project_status_owner_project_status_post
+    summary: Read grounded local project status
     owner: fastapi
   - method: GET
     path: /owner/revenue/attributed
