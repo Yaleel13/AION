@@ -6,8 +6,11 @@ After=default.target
 [Service]
 Type=simple
 WorkingDirectory=%h/AION
+Environment=APP_PORT=8000
+Environment=AION_VOICE_MODEL=aion:latest
+Environment=AION_AUDIO_CAPTURE_ENABLED=true
 EnvironmentFile=%h/AION/.env
-ExecStart=%h/AION/.venv/bin/python -m uvicorn run:app --host 127.0.0.1 --port 8000
+ExecStart=%h/AION/.venv/bin/python -m uvicorn run:app --host 127.0.0.1 --port ${APP_PORT}
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=15

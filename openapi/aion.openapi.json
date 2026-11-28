@@ -3126,6 +3126,54 @@
         "summary": "Owner-authorized runtime status"
       }
     },
+    "/owner/voice/readiness": {
+      "get": {
+        "operationId": "owner_voice_status_owner_voice_readiness_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Owner Voice Status Owner Voice Readiness Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check local voice prerequisites without recording"
+      }
+    },
     "/owner/voice/turn": {
       "post": {
         "operationId": "owner_voice_turn_owner_voice_turn_post",

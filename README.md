@@ -62,6 +62,7 @@ export AION_RUNTIME_MODE=local
 export AION_OLLAMA_URL=http://127.0.0.1:11434
 export AION_LOCAL_MODEL=aion:latest
 export AION_LOCAL_CONTEXT=4096
+export AION_LOCAL_MAX_TOKENS=256
 ```
 
 `POST /api/aion/chat` prefers Ollama in local mode. If Ollama is unavailable, AION only continues to a cloud path when a cloud provider/fallback is actually configured; otherwise it returns a truthful local-provider-unavailable response.
@@ -74,6 +75,8 @@ export AION_LOCAL_CONTEXT=4096
 | Owner Boardroom | `/owner` (auth required) | Live runtime gates, Moltbook research, opportunity review |
 | Runtime status | `/api/runtime/status` | Truthful storage / local intelligence / Moltbook / autonomy snapshot |
 | Owner APIs | `/api/owner/*` | Capability registry, commercial execution, acceptance evidence |
+
+On Linux Mint, build the frontend and run `bash scripts/manage_user_services.sh install` to add **AION OS** to the application menu. The menu entry starts or reuses the loopback services and opens the conversation. Boardroom opens directly from the local interface or `http://127.0.0.1:3001/owner`. See the [operator runbook](docs/AION_OPERATOR_RUNBOOK.md) for ports, voice prerequisites, and service commands.
 
 ## Contracts & CI
 

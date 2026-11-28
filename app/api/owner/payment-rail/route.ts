@@ -1,4 +1,4 @@
-import { hasValidOwnerSession, requireCsrfHeader } from "@/lib/aion/owner-session"
+import { hasOwnerAccess, requireCsrfHeader } from "@/lib/aion/owner-session"
 
 type CheckoutResponse = {
   checkout?: {
@@ -9,7 +9,7 @@ type CheckoutResponse = {
 }
 
 export async function POST(req: Request) {
-  if (!hasValidOwnerSession(req.headers.get("cookie"))) {
+  if (!hasOwnerAccess(req)) {
     return Response.json({ error: "Owner authentication required." }, { status: 401 })
   }
   const csrfError = requireCsrfHeader(req)

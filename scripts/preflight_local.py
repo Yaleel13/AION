@@ -26,6 +26,11 @@ LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 CONFIG_LINE = re.compile(r"(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)")
 CONFIG_KEYS = frozenset({
     "AION_AUDIO_CAPTURE_ENABLED",
+    "AION_WHISPER_BIN",
+    "AION_WHISPER_MODEL",
+    "AION_PIPER_BIN",
+    "AION_PIPER_VOICE",
+    "AION_VOICE_MODEL",
     "AION_LOCAL_MODEL",
     "AION_OWNER_TOKEN",
     "AION_RUNTIME_MODE",
@@ -95,6 +100,22 @@ def _config(path: Path) -> tuple[dict[str, str], str]:
             value = value[1:-1]
         values[key] = value
     return values, "ok"
+
+
+def parse_env_file(path: Path) -> dict[str, str]:
+    values: dict[str, str] = {}
+    if not path.is_file():
+        return values
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        match = CONFIG_LINE.fullmatch(raw_line.strip())
+        if not match:
+            continue
+        key, value = match.groups()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+            value = value[1:-1]
+        values[key] = value
+    return values
 
 
 def _configured(values: dict[str, str], name: str) -> bool:
@@ -223,10 +244,38 @@ def collect(root: Path = ROOT) -> dict[str, Any]:
         checks.append(_check("ollama", "missing", f"Ollama is reachable but {selected_model} is not installed.", "Install the selected local model before starting AION."))
     else:
         checks.append(_check("ollama", "ok", f"Loopback Ollama and {selected_model} are available.", "No action required."))
-    missing_voice = [str(path) for path in VOICE_FILES if not path.is_file()]
-    voice_tools_ready = all(shutil.which(tool) for tool in VOICE_TOOLS)
+    missing_voice = []
+    for index, path in enumerate(VOICE_FILES):
+        key = ("AION_WHISPER_BIN", "AION_WHISPER_MODEL", "AION_PIPER_VOICE", "AION_PIPER_VOICE")[index]
+        override = env.get(key, "").strip()
+        if override:
+            path = Path(override).expanduser()
+            if index == 3:
+                path = Path(f"{path}.json")
+        available = path.is_file()
+        if index == 0:
+            available = bool(shutil.which(str(path)) or (not override and shutil.which("whisper-cli")))
+        if not available:
+            missing_voice.append("Piper voice JSON configuration" if index == 3 else key)
+    for tool in VOICE_TOOLS:
+        configured_piper = env.get("AION_PIPER_BIN", "").strip()
+        if tool == "piper" and configured_piper:
+            available = shutil.which(str(Path(configured_piper).expanduser()))
+        else:
+            available = shutil.which(tool) or (tool == "piper" and shutil.which(str(VENV_PYTHON.with_name("piper"))))
+        if not available:
+            missing_voice.append(f"{tool} executable")
+    voice_model = env.get("AION_VOICE_MODEL") or selected_model
+    if models is None:
+        missing_voice.append("loopback Ollama")
+    elif voice_model not in models:
+        missing_voice.append(f"Ollama model {voice_model}")
     capture_enabled = local_mode and env.get("AION_AUDIO_CAPTURE_ENABLED", "").strip().lower() in {"1", "true", "yes", "on"}
     owner_configured = configuration_available and _configured(env, "AION_OWNER_TOKEN") and _configured(local_env, "AION_OWNER_TOKEN")
+    if not capture_enabled:
+        missing_voice.append("AION_AUDIO_CAPTURE_ENABLED")
+    if not owner_configured:
+        missing_voice.append("owner authorization")
     emeet = _emeet_source()
     checks.append(_check(
         "emeet-input", "ok" if emeet is True else "unavailable",
@@ -235,8 +284,8 @@ def collect(root: Path = ROOT) -> dict[str, Any]:
         "voice",
     ))
     checks.append(_check(
-        "voice-prerequisites", "ok" if not missing_voice and voice_tools_ready and capture_enabled and owner_configured else "incomplete",
-        "The owner-authorized voice flow is configured for an explicit one-shot test." if not missing_voice and voice_tools_ready and capture_enabled and owner_configured else "Voice remains unavailable; owner authorization, required tools, voice artifacts, or the explicit capture gate is unavailable.",
+        "voice-prerequisites", "ok" if not missing_voice else "incomplete",
+        "The owner-authorized voice flow is configured for an explicit one-shot test." if not missing_voice else f"Missing or unavailable: {', '.join(missing_voice)}.",
         "Install/configure the required voice tools and models, then enable capture only before an explicit owner-initiated test.",
         "voice",
     ))

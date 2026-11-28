@@ -28,8 +28,8 @@ export const metadata: Metadata = {
   applicationName: "AION",
   alternates: { canonical: "/" },
   icons: {
-    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
-    shortcut: "/icon.svg",
+    icon: [{ url: "/aion-desktop.png", type: "image/png" }],
+    shortcut: "/aion-desktop.png",
   },
   openGraph: {
     type: "website",

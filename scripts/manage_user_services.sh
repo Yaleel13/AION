@@ -3,6 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+DESKTOP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 RUNTIME_UNIT="aion-runtime.service"
 BOARDROOM_UNIT="aion-boardroom.service"
 
@@ -57,7 +58,14 @@ install_units() {
     printf 'Node.js is not available on the current PATH.\n' >&2
     exit 1
   }
-  render_units "$node_bin"
+  [[ -f "$ROOT/.next/BUILD_ID" ]] || {
+    printf 'Missing production Next.js build. Run npm run build first.\n' >&2
+    exit 1
+  }
+  render_units "$(readlink -f "$node_bin")"
+  mkdir -p "$DESKTOP_DIR"
+  sed "s#@ROOT@#${ROOT}#g" "$ROOT/deploy/systemd/aion.desktop.in" >"$DESKTOP_DIR/aion.desktop"
+  chmod 0644 "$DESKTOP_DIR/aion.desktop"
   systemctl --user daemon-reload
   printf 'Installed user units without enabling login startup:\n  %s\n  %s\n' \
     "$UNIT_DIR/$RUNTIME_UNIT" "$UNIT_DIR/$BOARDROOM_UNIT"
@@ -67,6 +75,7 @@ uninstall_units() {
   require_systemd_user
   systemctl --user disable --now "$BOARDROOM_UNIT" "$RUNTIME_UNIT" >/dev/null 2>&1 || true
   rm -f "$UNIT_DIR/$BOARDROOM_UNIT" "$UNIT_DIR/$RUNTIME_UNIT"
+  rm -f "$DESKTOP_DIR/aion.desktop"
   systemctl --user daemon-reload
   printf 'Removed AION user units. No repository or environment files were changed.\n'
 }
@@ -88,10 +97,7 @@ case "${1:-}" in
     esac
     ;;
   health)
-    curl --fail --silent --show-error --max-time 5 http://127.0.0.1:8000/health
-    printf '\n'
-    curl --fail --silent --show-error --max-time 10 http://127.0.0.1:3001/api/aion/owner-session
-    printf '\n'
+    python3 "$ROOT/scripts/open_local_desktop.py" --check
     ;;
   *)
     usage >&2

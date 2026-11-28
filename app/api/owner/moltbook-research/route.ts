@@ -1,5 +1,5 @@
 import { fetchOwnerUpstream } from "@/lib/aion/owner-upstream"
-import { hasValidOwnerSession, requireCsrfHeader } from "@/lib/aion/owner-session"
+import { hasOwnerAccess, requireCsrfHeader } from "@/lib/aion/owner-session"
 
 async function readUpstreamBody(response: Response) {
   const text = await response.text()
@@ -13,7 +13,7 @@ async function readUpstreamBody(response: Response) {
 }
 
 async function proxy(req: Request, method: "GET" | "POST") {
-  if (!hasValidOwnerSession(req.headers.get("cookie"))) {
+  if (!hasOwnerAccess(req)) {
     return Response.json({ error: "Owner authentication required." }, { status: 401 })
   }
   if (method === "POST") {

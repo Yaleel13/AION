@@ -1,5 +1,5 @@
 import { fetchOwnerUpstream } from "@/lib/aion/owner-upstream"
-import { hasValidOwnerSession, requireCsrfHeader } from "@/lib/aion/owner-session"
+import { hasOwnerAccess, requireCsrfHeader } from "@/lib/aion/owner-session"
 
 const GET_ROUTES = new Map([
   ["dashboard", "/owner/dashboard"],
@@ -52,7 +52,7 @@ export async function GET(
   req: Request,
   { params }: { params: Promise<{ path: string[] }> },
 ) {
-  if (!hasValidOwnerSession(req.headers.get("cookie"))) return reply({ error: "Owner authentication required." }, 401)
+  if (!hasOwnerAccess(req)) return reply({ error: "Owner authentication required." }, 401)
   const path = (await params).path.join("/")
   const upstreamPath = GET_ROUTES.get(path)
   if (!upstreamPath) return reply({ error: "Owner route not found." }, 404)
@@ -77,7 +77,7 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ path: string[] }> },
 ) {
-  if (!hasValidOwnerSession(req.headers.get("cookie"))) return reply({ error: "Owner authentication required." }, 401)
+  if (!hasOwnerAccess(req)) return reply({ error: "Owner authentication required." }, 401)
   const csrfError = requireCsrfHeader(req)
   if (csrfError) return csrfError
   if (!sameOrigin(req)) return reply({ error: "Same-origin request required." }, 403)

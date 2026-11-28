@@ -1,5 +1,5 @@
 version: 1
-generated_at: '2026-11-20T17:53:28.367268+00:00'
+generated_at: '2026-11-28T20:14:38.144260+00:00'
 repository: Yaleel13/AION
 surfaces:
   fastapi_routes:
@@ -252,6 +252,11 @@ surfaces:
     path: /owner/runtime/status
     operation_id: owner_runtime_status_owner_runtime_status_get
     summary: Owner-authorized runtime status
+    owner: fastapi
+  - method: GET
+    path: /owner/voice/readiness
+    operation_id: owner_voice_status_owner_voice_readiness_get
+    summary: Check local voice prerequisites without recording
     owner: fastapi
   - method: POST
     path: /owner/voice/turn

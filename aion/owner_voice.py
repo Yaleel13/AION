@@ -16,37 +16,47 @@ from urllib.parse import urlparse
 import httpx
 
 from aion import local_media
-from aion.local_intelligence import local_model_name, ollama_base_url
+from aion.local_intelligence import ollama_base_url
 from aion.local_voice import _whisper_binary, _whisper_model
-from aion.local_voice_turn import _piper_voice
+from aion.local_voice_turn import _piper_binary, _piper_voice, _voice_model_name
 
 CAPTURE_SECONDS = 6
 CAPTURE_TIMEOUT_SECONDS = 20
 TRANSCRIBE_TIMEOUT_SECONDS = 90
 SYNTHESIS_TIMEOUT_SECONDS = 90
 PLAYBACK_TIMEOUT_SECONDS = 120
-MODEL_TIMEOUT_SECONDS = 45
+MODEL_TIMEOUT_SECONDS = 120
 MAX_TEXT_CHARS = 2_000
 MAX_MODEL_RESPONSE_BYTES = 64 * 1024
 MINIMAL_ENVIRONMENT = {"PATH": "/usr/local/bin:/usr/bin:/bin", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"}
 
 
 def _configured() -> tuple[dict[str, str] | None, str | None]:
-    if os.name != "posix" or not local_media.audio_capture_enabled():
-        return None, "Voice is unavailable."
+    if os.name != "posix":
+        return None, "Local voice requires Linux audio tools."
+    if not local_media.audio_capture_enabled():
+        return None, "Enable AION_AUDIO_CAPTURE_ENABLED in the local runtime."
     ffmpeg, whisper, piper, ffplay = (
-        shutil.which("ffmpeg"),
-        _whisper_binary(),
-        shutil.which("piper"),
-        shutil.which("ffplay"),
+        shutil.which("ffmpeg"), _whisper_binary(), _piper_binary(), shutil.which("ffplay"),
     )
+    for executable, name in (
+        (ffmpeg, "ffmpeg"), (whisper, "Whisper (AION_WHISPER_BIN)"),
+        (piper, "Piper (AION_PIPER_BIN)"), (ffplay, "ffplay"),
+    ):
+        if not executable:
+            return None, f"{name} executable is missing or not executable."
     model, voice = _whisper_model(), _piper_voice()
-    voice_config = Path(f"{voice}.json")
+    for artifact, name in (
+        (model, "Whisper model (AION_WHISPER_MODEL)"),
+        (voice, "Piper voice (AION_PIPER_VOICE)"),
+        (Path(f"{voice}.json"), "Piper voice JSON configuration"),
+    ):
+        if not artifact.is_file():
+            return None, f"{name} is missing."
     source, source_error = local_media._emeet_audio_source()
-    if not all((ffmpeg, whisper, piper, ffplay, source)) or not model.is_file() or not voice.is_file() or not voice_config.is_file():
-        return None, "Voice is unavailable."
-    if source_error:
-        return None, "Voice is unavailable."
+    if source_error or not source:
+        return None, source_error or "EMEET microphone source is unavailable."
+
     return {
         "ffmpeg": ffmpeg,
         "whisper": whisper,
@@ -101,7 +111,7 @@ async def _run(argv: tuple[str, ...], timeout: int) -> bool:
         nonlocal process
         spawn = asyncio.create_task(asyncio.create_subprocess_exec(
             *argv,
-            env=MINIMAL_ENVIRONMENT.copy(),
+            env={**MINIMAL_ENVIRONMENT, **{name: os.environ[name] for name in ("XDG_RUNTIME_DIR",) if name in os.environ}},
             stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
@@ -147,16 +157,20 @@ async def _bounded_json(response: httpx.Response) -> dict[str, Any] | None:
     return payload if isinstance(payload, dict) else None
 
 
-async def _model_ready(client: httpx.AsyncClient, base_url: str, model: str) -> bool:
+async def _model_error(client: httpx.AsyncClient, base_url: str, model: str) -> str | None:
     try:
         async with client.stream("GET", f"{base_url}/api/tags") as response:
             payload = await _bounded_json(response)
     except httpx.HTTPError:
-        return False
+        return "Ollama did not answer on loopback."
     models = payload.get("models") if isinstance(payload, dict) else None
-    return response.is_success and isinstance(models, list) and any(
+    if not response.is_success or not isinstance(models, list):
+        return "Ollama did not return its local model list."
+    if not any(
         isinstance(item, dict) and item.get("name") == model for item in models
-    )
+    ):
+        return f"Ollama voice model {model} is missing."
+    return None
 
 
 async def _reply(client: httpx.AsyncClient, base_url: str, transcript: str) -> str | None:
@@ -165,7 +179,7 @@ async def _reply(client: httpx.AsyncClient, base_url: str, transcript: str) -> s
             "POST",
             f"{base_url}/api/chat",
             json={
-                "model": local_model_name(),
+                "model": _voice_model_name(),
                 "stream": False,
                 "messages": [
                     {"role": "system", "content": "You are AION. Reply briefly and truthfully."},
@@ -182,51 +196,65 @@ async def _reply(client: httpx.AsyncClient, base_url: str, transcript: str) -> s
     return reply.strip()[:MAX_TEXT_CHARS] if response.is_success and isinstance(reply, str) and reply.strip() else None
 
 
+async def owner_voice_readiness() -> dict[str, Any]:
+    _, error = await asyncio.to_thread(_configured)
+    if not error:
+        base_url = _ollama_url()
+        if not base_url:
+            error = "Configure a loopback HTTP Ollama URL."
+        else:
+            async with httpx.AsyncClient(timeout=3, follow_redirects=False, trust_env=False) as client:
+                error = await _model_error(client, base_url, _voice_model_name())
+    return {"available": False, "reason": error} if error else {"available": True}
+
+
 async def run_owner_voice_turn() -> dict[str, Any]:
     """Run one fixed capture, transcription, local reasoning, synthesis, and playback turn."""
-    tools, error = _configured()
+    tools, error = await asyncio.to_thread(_configured)
     base_url = _ollama_url()
     if tools is None or base_url is None:
-        return {"ok": False, "status": "unavailable", "error": "Voice is unavailable."}
+        return {"ok": False, "status": "unavailable", "error": error or "Configure a loopback HTTP Ollama URL."}
 
     timeout = httpx.Timeout(MODEL_TIMEOUT_SECONDS)
     async with httpx.AsyncClient(timeout=timeout, follow_redirects=False, trust_env=False) as client:
-        if not await _model_ready(client, base_url, local_model_name()):
-            return {"ok": False, "status": "unavailable", "error": "Voice is unavailable."}
+        model_error = await _model_error(client, base_url, _voice_model_name())
+        if model_error:
+            return {"ok": False, "status": "unavailable", "error": model_error}
         started = time.monotonic()
         with tempfile.TemporaryDirectory(prefix="aion-owner-voice-") as directory:
             temporary = Path(directory)
             captured = temporary / "capture.wav"
-            transcript_file = temporary / "transcript.txt"
             reply_audio = temporary / "reply.wav"
             if not await _run((
                 tools["ffmpeg"], "-hide_banner", "-loglevel", "error", "-y", "-f", "pulse",
                 "-i", tools["source"], "-t", str(CAPTURE_SECONDS), "-ac", "1", "-ar", "16000",
                 "-c:a", "pcm_s16le", str(captured),
             ), CAPTURE_TIMEOUT_SECONDS) or not captured.is_file() or not captured.stat().st_size:
-                return {"ok": False, "status": "failed", "error": "Voice turn failed."}
+                return {"ok": False, "status": "failed", "error": "EMEET capture failed."}
             prefix = temporary / "transcript"
             if not await _run((
                 tools["whisper"], "-m", tools["model"], "-f", str(captured), "-l", "en", "-t", "2",
                 "-nt", "-np", "-otxt", "-of", str(prefix),
             ), TRANSCRIBE_TIMEOUT_SECONDS):
-                return {"ok": False, "status": "failed", "error": "Voice turn failed."}
+                return {"ok": False, "status": "failed", "error": "Whisper transcription failed."}
             transcript_file = Path(f"{prefix}.txt")
             try:
                 transcript = transcript_file.read_text(encoding="utf-8").strip()[:MAX_TEXT_CHARS]
             except (OSError, UnicodeError):
                 transcript = ""
             if not transcript:
-                return {"ok": False, "status": "failed", "error": "Voice turn failed."}
+                return {"ok": False, "status": "failed", "error": "No speech was recognized."}
             reply = await _reply(client, base_url, transcript)
             if reply is None:
-                return {"ok": False, "status": "failed", "error": "Voice turn failed."}
+                return {"ok": False, "status": "failed", "error": "Ollama could not complete the voice reply."}
+            reply_text = temporary / "reply.txt"
+            reply_text.write_text(reply, encoding="utf-8")
             if not await _run((
-                tools["piper"], "-m", tools["voice"], "-f", str(reply_audio), "--", reply,
+                tools["piper"], "-m", tools["voice"], "-f", str(reply_audio), "-i", str(reply_text),
             ), SYNTHESIS_TIMEOUT_SECONDS) or not reply_audio.is_file() or not reply_audio.stat().st_size:
-                return {"ok": False, "status": "failed", "error": "Voice turn failed."}
+                return {"ok": False, "status": "failed", "error": "Piper synthesis failed."}
             if not await _run((tools["ffplay"], "-nodisp", "-autoexit", "-loglevel", "error", str(reply_audio)), PLAYBACK_TIMEOUT_SECONDS):
-                return {"ok": False, "status": "failed", "error": "Voice turn failed."}
+                return {"ok": False, "status": "failed", "error": "Speaker playback failed."}
     return {
         "ok": True, "status": "succeeded", "transcript": transcript, "reply": reply,
         "duration_ms": round((time.monotonic() - started) * 1000),

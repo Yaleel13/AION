@@ -1,5 +1,5 @@
 import { Sandbox } from "@vercel/sandbox"
-import { hasValidOwnerSession, requireCsrfHeader } from "@/lib/aion/owner-session"
+import { hasOwnerAccess, requireCsrfHeader } from "@/lib/aion/owner-session"
 
 export const maxDuration = 180
 
@@ -301,7 +301,7 @@ async function runSandboxDiagnostic(check: CheckName) {
 }
 
 export async function POST(req: Request) {
-  if (!hasValidOwnerSession(req.headers.get("cookie"))) {
+  if (!hasOwnerAccess(req)) {
     return Response.json(
       { error: "Owner authentication required." },
       { status: 401 },

@@ -28,8 +28,12 @@ export function routeCommand(input: string): AionTurn {
 
   const has = (...words: string[]) => words.some((w) => q.includes(w))
 
+  if (has("close boardroom", "leave boardroom", "back to conversation", "exit boardroom")) {
+    return { working: "thinking", reply: "Collapsing the Boardroom. I'm here.", effect: "close-boardroom" }
+  }
+
   // Boardroom
-  if (has("boardroom", "war room", "command center")) {
+  if (has("boardroom", "war room", "command center") || /\b(?:show|open|list|view|check|review|see)\b.{0,40}\b(?:projects|detailed status|diagnostics)\b|^(?:projects|detailed status|diagnostics)[.!?]?$/i.test(input.trim())) {
     return {
       working: "thinking",
       reply:
@@ -38,9 +42,6 @@ export function routeCommand(input: string): AionTurn {
     }
   }
 
-  if (has("close boardroom", "leave boardroom", "back to conversation", "exit boardroom")) {
-    return { working: "thinking", reply: "Collapsing the Boardroom. I'm here.", effect: "close-boardroom" }
-  }
 
   // Terminal
   if (has("terminal", "shell", "command line", "open it in the terminal")) {

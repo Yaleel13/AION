@@ -34,7 +34,7 @@ async def test_voice_turn_runs_fixed_flow_and_removes_temporary_media(monkeypatc
     seen_paths: list[Path] = []
     monkeypatch.setattr(owner_voice, "_configured", lambda: (_tools(), None))
     monkeypatch.setattr(owner_voice, "_ollama_url", lambda: "http://127.0.0.1:11434")
-    monkeypatch.setattr(owner_voice, "_model_ready", lambda *_args: asyncio.sleep(0, result=True))
+    monkeypatch.setattr(owner_voice, "_model_error", lambda *_args: asyncio.sleep(0, result=None))
     monkeypatch.setattr(owner_voice, "_reply", lambda *_args: asyncio.sleep(0, result="A brief local reply."))
 
     async def fixed_run(argv, _timeout):
@@ -47,6 +47,9 @@ async def test_voice_turn_runs_fixed_flow_and_removes_temporary_media(monkeypatc
             seen_paths.append(Path(f"{prefix}.txt"))
             Path(f"{prefix}.txt").write_text("Owner request.", encoding="utf-8")
         elif argv[0] == "/bin/piper":
+            text_path = Path(argv[argv.index("-i") + 1])
+            assert text_path.read_text() == "A brief local reply."
+            seen_paths.append(text_path)
             path = Path(argv[argv.index("-f") + 1])
             seen_paths.append(path)
             path.write_bytes(b"wav")
@@ -78,7 +81,7 @@ async def test_missing_prerequisite_never_starts_capture(monkeypatch):
 async def test_model_unavailable_never_starts_capture(monkeypatch):
     monkeypatch.setattr(owner_voice, "_configured", lambda: (_tools(), None))
     monkeypatch.setattr(owner_voice, "_ollama_url", lambda: "http://127.0.0.1:11434")
-    monkeypatch.setattr(owner_voice, "_model_ready", lambda *_args: asyncio.sleep(0, result=False))
+    monkeypatch.setattr(owner_voice, "_model_error", lambda *_args: asyncio.sleep(0, result="Ollama unavailable."))
 
     async def forbidden(*_args):
         pytest.fail("Voice capture started before model readiness")
@@ -92,7 +95,7 @@ async def test_oversized_ollama_responses_are_rejected():
         return httpx.Response(200, content=b"x" * (owner_voice.MAX_MODEL_RESPONSE_BYTES + 1))
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(oversized)) as client:
-        assert await owner_voice._model_ready(client, "http://127.0.0.1:11434", "aion:latest") is False
+        assert await owner_voice._model_error(client, "http://127.0.0.1:11434", "aion:latest")
         assert await owner_voice._reply(client, "http://127.0.0.1:11434", "Owner request.") is None
 
 
@@ -162,3 +165,13 @@ async def test_run_cancellation_reaps_process_group(tmp_path):
             return
         await asyncio.sleep(0.01)
     pytest.fail("Cancelled voice descendant process was not reaped")
+
+
+def test_configured_executable_is_checked_instead_of_default(monkeypatch, tmp_path):
+    monkeypatch.setenv("AION_WHISPER_BIN", str(tmp_path / "custom-whisper"))
+    monkeypatch.setenv("AION_PIPER_BIN", str(tmp_path / "custom-piper"))
+    monkeypatch.setattr(owner_voice.local_media, "audio_capture_enabled", lambda: True)
+    assert "Whisper (AION_WHISPER_BIN)" in owner_voice._configured()[1]
+    whisper = tmp_path / "custom-whisper"
+    whisper.touch(mode=0o700)
+    assert "Piper (AION_PIPER_BIN)" in owner_voice._configured()[1]

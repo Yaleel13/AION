@@ -83,3 +83,40 @@ export function hasValidOwnerSession(cookieHeader: string | null) {
   if (left.length !== right.length) return false
   return timingSafeEqual(left, right)
 }
+
+/** Enabled only by the dedicated loopback desktop service. */
+export function localDesktopEnabled() {
+  return process.env.AION_LOCAL_DESKTOP === "1" &&
+    process.env.AION_RUNTIME_MODE === "local" &&
+    !process.env.VERCEL
+}
+
+export function isLocalDesktopRequest(headers: Headers) {
+  if (!localDesktopEnabled()) return false
+
+  const port = process.env.AION_DESKTOP_PORT || "3001"
+  const host = headers.get("host")
+  if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) return false
+  if (headers.has("forwarded")) return false
+  const forwardedHost = headers.get("x-forwarded-host")
+  if (forwardedHost && forwardedHost !== host) return false
+  const forwardedPort = headers.get("x-forwarded-port")
+  if (forwardedPort && forwardedPort !== port) return false
+  const forwardedProtocol = headers.get("x-forwarded-proto")
+  if (forwardedProtocol && forwardedProtocol !== "http") return false
+  const peer = headers.get("x-forwarded-for")
+  if (peer && peer !== "127.0.0.1" && peer !== "::1" && peer !== "::ffff:127.0.0.1") return false
+  const site = headers.get("sec-fetch-site")
+  if (site && site !== "same-origin" && site !== "none") return false
+  const origin = headers.get("origin")
+  return !origin || origin === `http://${host}`
+}
+
+export function hasOwnerAccess(request: Request) {
+  if (localDesktopEnabled()) {
+    if (!isLocalDesktopRequest(request.headers)) return false
+    if (request.method === "GET" || request.method === "HEAD") return true
+    return request.headers.get("origin") === `http://${request.headers.get("host")}`
+  }
+  return hasValidOwnerSession(request.headers.get("cookie"))
+}

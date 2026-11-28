@@ -1,4 +1,4 @@
-import { hasValidOwnerSession, requireCsrfHeader } from "@/lib/aion/owner-session"
+import { hasOwnerAccess, requireCsrfHeader } from "@/lib/aion/owner-session"
 import { runtimeRequestId } from "@/lib/aion/runtime-correlation"
 
 export async function POST(req: Request) {
@@ -9,7 +9,7 @@ export async function POST(req: Request) {
       ...(requestId ? { "X-AION-Request-ID": requestId } : {}),
     },
   })
-  if (!hasValidOwnerSession(req.headers.get("cookie"))) {
+  if (!hasOwnerAccess(req)) {
     return reply({ error: "Owner authentication required." }, 401)
   }
   const csrfError = requireCsrfHeader(req)

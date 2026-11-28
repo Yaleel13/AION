@@ -116,8 +116,10 @@ function formatDiagnosticResult(result: DiagnosticResult) {
 }
 
 export function TerminalWorkspace({
+  desktop = false,
   onClose,
 }: {
+  desktop?: boolean
   onClose: () => void
 }) {
   const [session, setSession] = useState<SessionState>({
@@ -345,7 +347,7 @@ export function TerminalWorkspace({
                 </button>
               ))}
 
-              <button
+              {!desktop && <button
                 type="button"
                 onClick={lock}
                 disabled={running !== null}
@@ -353,7 +355,7 @@ export function TerminalWorkspace({
               >
                 <LockKeyhole className="h-3.5 w-3.5" />
                 Lock executor
-              </button>
+              </button>}
             </div>
 
             {result ? (
@@ -383,6 +385,8 @@ ${command.stdout || command.stderr || "(no output)"}${
                 : "This remains a diagnostic executor, not an arbitrary shell. Repository writes, deployments, destructive commands, credential operations, package publishing, and other consequential actions remain unavailable until separately reviewed and approval-gated."}
             </p>
           </>
+        ) : desktop ? (
+          <p className="text-xs text-muted-foreground">The local executor is unavailable.</p>
         ) : (
           <div className="mx-auto my-auto w-full max-w-md rounded-xl border border-caution/30 bg-caution/5 p-5">
             <div className="flex items-center gap-2 text-sm font-medium text-foreground">

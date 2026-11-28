@@ -1,4 +1,4 @@
-import { hasValidOwnerSession } from "@/lib/aion/owner-session"
+import { hasOwnerAccess } from "@/lib/aion/owner-session"
 import { runtimeRequestId } from "@/lib/aion/runtime-correlation"
 import { auditLookup } from "@/lib/aion/capability-audit"
 
@@ -6,7 +6,7 @@ export async function GET(req: Request) {
   const reply = (body: object, status = 200) => Response.json(body, {
     status, headers: { "Cache-Control": "no-store" },
   })
-  if (!hasValidOwnerSession(req.headers.get("cookie"))) return reply({ error: "Owner authentication required." }, 401)
+  if (!hasOwnerAccess(req)) return reply({ error: "Owner authentication required." }, 401)
   const query = new URL(req.url).searchParams
   const id = runtimeRequestId(query.get("request_id"))
   if (!id || query.getAll("request_id").length !== 1 || [...query.keys()].some(key => key !== "request_id")) {

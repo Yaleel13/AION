@@ -1,7 +1,9 @@
 import {
   OWNER_SESSION_COOKIE,
   createOwnerSessionValue,
-  hasValidOwnerSession,
+  hasOwnerAccess,
+  isLocalDesktopRequest,
+  localDesktopEnabled,
   normalizeOwnerTokenInput,
   ownerSessionConfigured,
   verifyOwnerToken,
@@ -33,11 +35,13 @@ function cookieAttributes(request: Request, maxAge: number) {
 export async function GET(req: Request) {
   return Response.json({
     configured: ownerSessionConfigured(),
-    authenticated: hasValidOwnerSession(req.headers.get("cookie")),
+    authenticated: hasOwnerAccess(req),
+    ...(isLocalDesktopRequest(req.headers) ? { desktop: true } : {}),
   }, { headers: { "Cache-Control": "no-store" } })
 }
 
 export async function POST(req: Request) {
+  if (localDesktopEnabled()) return new Response(null, { status: 405 })
   if (!ownerSessionConfigured()) {
     return Response.json({ error: "AION owner authentication is not configured." }, { status: 503 })
   }
@@ -72,6 +76,7 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  if (localDesktopEnabled()) return new Response(null, { status: 405 })
   return new Response(JSON.stringify({ authenticated: false }), {
     status: 200,
     headers: {

@@ -49,6 +49,7 @@ type DurableMemoryResponse = {
 
 type LocalVoiceResponse = {
   available?: boolean
+  reason?: string
   transcript?: string
   reply?: string
   played?: boolean
@@ -63,18 +64,20 @@ function createClientSessionId() {
   return crypto.randomUUID()
 }
 
-export function AionShell() {
+export function AionShell({ desktop = false, initialMode = "conversation" }: { desktop?: boolean; initialMode?: InterfaceMode }) {
   const [messages, setMessages] = useState<Message[]>([GREETING])
   const [working, setWorking] = useState<PresenceState>("idle")
-  const [mode, setMode] = useState<InterfaceMode>("conversation")
+  const [mode, setMode] = useState<InterfaceMode>(initialMode)
   const [focus, setFocus] = useState<{ venture: string; reasoning: string } | null>(null)
   const [terminalOpen, setTerminalOpen] = useState(false)
   const [connectionOpen, setConnectionOpen] = useState(false)
   const [ownerAuthOpen, setOwnerAuthOpen] = useState(false)
-  const [ownerAuthenticated, setOwnerAuthenticated] = useState(false)
+  const [ownerSession, setOwnerAuthenticated] = useState(false)
+  const ownerAuthenticated = desktop || ownerSession
   const [listening, setListening] = useState(false)
   const [speaking, setSpeaking] = useState(false)
   const [voiceAvailable, setVoiceAvailable] = useState(false)
+  const [voiceReason, setVoiceReason] = useState<string>()
   const [previousResponseId, setPreviousResponseId] = useState<string | null>(null)
   const [clientSessionId, setClientSessionId] = useState<string | null>(null)
   const [conversationHydrated, setConversationHydrated] = useState(false)
@@ -95,16 +98,18 @@ export function AionShell() {
     void fetch("/api/aion/voice", { cache: "no-store" })
       .then((res) => res.json())
       .then((data: LocalVoiceResponse) => {
-        if (!cancelled) setVoiceAvailable(Boolean(data.available))
+        if (cancelled) return
+        setVoiceAvailable(Boolean(data.available))
+        setVoiceReason(desktop && !data.available ? data.reason : undefined)
       })
       .catch(() => {
-        if (!cancelled) setVoiceAvailable(false)
+        if (!cancelled && desktop) setVoiceReason("Could not check local voice readiness.")
       })
 
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [desktop])
 
   useEffect(() => {
     return () => {
@@ -242,6 +247,9 @@ export function AionShell() {
 
       pushMessage({ id: uid(), role: "user", content: data.transcript })
       pushMessage({ id: uid(), role: "aion", content: data.reply })
+      const effect = routeCommand(data.transcript).effect
+      if (effect === "open-boardroom" && ownerAuthenticated) setMode("boardroom")
+      if (effect === "close-boardroom") setMode("conversation")
 
       if (data.timingsMs) {
         console.info("[AION] local voice timings (ms)", data.timingsMs)
@@ -275,7 +283,7 @@ export function AionShell() {
         busyRef.current = false
       }
     }
-  }, [listening, pushMessage, speaking, voiceAvailable])
+  }, [listening, ownerAuthenticated, pushMessage, speaking, voiceAvailable])
 
   const handleSend = useCallback(
     async (text: string) => {
@@ -294,7 +302,7 @@ export function AionShell() {
         turn.effect === "open-terminal" ||
         turn.effect === "close-terminal"
 
-      if (turn.widgets?.length) {
+      if (turn.widgets?.length && !desktop) {
         pushMessage({
           id: uid(),
           role: "aion",
@@ -376,7 +384,7 @@ export function AionShell() {
         busyRef.current = false
       }
     },
-    [clientSessionId, messages, mode, ownerAuthenticated, previousResponseId, pushMessage],
+    [clientSessionId, desktop, messages, mode, ownerAuthenticated, previousResponseId, pushMessage],
   )
 
   const handleNewConversation = useCallback(() => {
@@ -449,6 +457,7 @@ export function AionShell() {
             listening={listening}
             onSubmit={handleSend}
             onVoiceToggle={handleVoiceToggle}
+            voiceAvailable={voiceAvailable}
             onExit={() => setMode("conversation")}
             onOpenConnections={() => setConnectionOpen(true)}
           />
@@ -462,6 +471,8 @@ export function AionShell() {
               presence={presence}
               listening={listening}
               voiceAvailable={voiceAvailable}
+              voiceReason={voiceReason}
+              desktop={desktop}
               disabled={conversationDisabled}
               compact
               ownerAuthenticated={ownerAuthenticated}
@@ -473,7 +484,7 @@ export function AionShell() {
             />
           </div>
           <div className="min-h-[42dvh] border-t border-cyan/12 p-3 lg:min-h-0 lg:w-[42%] lg:border-l lg:border-t-0">
-            <TerminalWorkspace onClose={() => setTerminalOpen(false)} />
+            <TerminalWorkspace desktop={desktop} onClose={() => setTerminalOpen(false)} />
           </div>
         </div>
       ) : (
@@ -483,6 +494,8 @@ export function AionShell() {
           presence={presence}
           listening={listening}
           voiceAvailable={voiceAvailable}
+          voiceReason={voiceReason}
+          desktop={desktop}
           disabled={conversationDisabled}
           ownerAuthenticated={ownerAuthenticated}
           onSubmit={handleSend}
@@ -494,7 +507,7 @@ export function AionShell() {
       )}
 
       <ConnectionSheet open={connectionOpen} onClose={() => setConnectionOpen(false)} onConnect={handleConnect} />
-      <OwnerAuthDialog open={ownerAuthOpen} onClose={() => setOwnerAuthOpen(false)} onAuthenticated={handleOwnerAuthenticated} />
+      {!desktop && <OwnerAuthDialog open={ownerAuthOpen} onClose={() => setOwnerAuthOpen(false)} onAuthenticated={handleOwnerAuthenticated} />}
     </div>
   )
 }

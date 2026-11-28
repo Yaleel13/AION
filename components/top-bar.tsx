@@ -89,11 +89,11 @@ export function TopBar({
             mode === "boardroom" ? "cursor-default border-cyan/35 bg-cyan/8 text-cyan" : "hover:bg-cyan/7",
             sessionLocked && "cursor-not-allowed opacity-40",
           )}
-          aria-label={mode === "boardroom" ? "Boardroom unlocked" : "Owner access"}
+          aria-label={mode === "boardroom" ? "Boardroom open" : "Open Boardroom"}
           aria-current={mode === "boardroom" ? "page" : undefined}
         >
           <LockKeyhole className="h-3.5 w-3.5 text-cyan/75" />
-          <span className="hidden sm:inline">{mode === "boardroom" ? "Boardroom" : "Owner"}</span>
+          <span className="hidden sm:inline">Boardroom</span>
         </button>
         <button
           type="button"

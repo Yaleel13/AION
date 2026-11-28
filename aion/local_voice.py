@@ -37,11 +37,11 @@ def _whisper_binary() -> str | None:
     configured = (os.getenv("AION_WHISPER_BIN") or "").strip()
     if configured:
         path = Path(configured).expanduser()
-        return str(path) if path.is_file() else None
+        return shutil.which(str(path))
     detected = shutil.which("whisper-cli")
     if detected:
         return detected
-    return str(DEFAULT_WHISPER_BIN) if DEFAULT_WHISPER_BIN.is_file() else None
+    return shutil.which(str(DEFAULT_WHISPER_BIN))
 
 
 def _whisper_model() -> Path:

@@ -37,7 +37,7 @@ function harness() {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ token }),
   }))
-  return { route, login }
+  return { route, login, session, env }
 }
 
 test("loopback HTTP login emits a usable strict owner session cookie", async () => {
@@ -117,3 +117,32 @@ for (const headers of [{ host: 'boardroom.example' }, { host: 'invalid:port:auth
     assert.match(response.headers.get('set-cookie'), /Secure/)
   })
 }
+
+test("desktop access needs the dedicated service and its loopback authority", async () => {
+  const { route, session, env } = harness()
+  const base = "http://127.0.0.1:3001"
+  const host = "127.0.0.1:3001"
+  const request = (extra = {}, method = "GET") => new Request(base, {
+    method, headers: { host, ...extra },
+  })
+  assert.equal((await (await route.GET(request())).json()).authenticated, false)
+  Object.assign(env, { AION_LOCAL_DESKTOP: "1", AION_RUNTIME_MODE: "local" })
+  assert.deepEqual(await (await route.GET(request())).json(), {
+    configured: true, authenticated: true, desktop: true,
+  })
+  for (const extra of [
+    { host: "192.168.1.10:3001" },
+    { host: "hosted.example" },
+    { "x-forwarded-host": "hosted.example" },
+    { "x-forwarded-for": "192.168.1.10" },
+    { "x-forwarded-proto": "https" },
+    { "sec-fetch-site": "cross-site" },
+    { origin: "https://hosted.example" },
+  ]) {
+    assert.equal(session.hasOwnerAccess(request(extra)), false)
+  }
+  assert.equal(session.hasOwnerAccess(request({}, "POST")), false)
+  assert.equal(session.hasOwnerAccess(request({ origin: base }, "POST")), true)
+  env.VERCEL = "1"
+  assert.equal(session.hasOwnerAccess(request()), false)
+})

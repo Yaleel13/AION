@@ -178,7 +178,7 @@ export function CommandComposer({
                   ? "text-muted-foreground hover:bg-cyan/8 hover:text-cyan"
                   : "cursor-not-allowed text-muted-foreground/35",
             )}
-            aria-label={voiceAvailable ? (listening ? "Stop listening" : "Speak to AION") : "Voice input not connected"}
+            aria-label={voiceAvailable ? (listening ? "Listening" : "Speak to AION") : "Voice input not connected"}
             title={voiceAvailable ? "Voice input" : "Voice input is not connected yet"}
             aria-pressed={voiceAvailable ? listening : undefined}
           >

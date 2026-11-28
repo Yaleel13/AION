@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import wave
@@ -197,6 +198,13 @@ def _save_voice_turn(transcript: str, reply: str) -> tuple[bool, str | None]:
     return True, None
 
 
+def _piper_binary() -> str | None:
+    configured = (os.getenv("AION_PIPER_BIN") or "").strip()
+    if configured:
+        return shutil.which(str(Path(configured).expanduser()))
+    return shutil.which("piper") or shutil.which(str(Path(sys.executable).with_name("piper")))
+
+
 def _piper_voice() -> Path:
     configured = (os.getenv("AION_PIPER_VOICE") or "").strip()
     return Path(configured).expanduser() if configured else DEFAULT_PIPER_VOICE
@@ -378,7 +386,7 @@ def reason_locally(text: str, history: list[dict[str, str]] | None = None) -> di
 
 
 def synthesize_reply(text: str) -> dict[str, Any]:
-    piper = shutil.which("piper")
+    piper = _piper_binary()
     if not piper:
         return {"ok": False, "kind": "text-to-speech", "error": "piper is unavailable"}
 

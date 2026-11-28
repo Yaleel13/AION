@@ -7,10 +7,12 @@ Wants=aion-runtime.service
 [Service]
 Type=simple
 WorkingDirectory=%h/AION
+Environment=AION_DESKTOP_PORT=3001
 EnvironmentFile=%h/AION/.env
 EnvironmentFile=%h/AION/.env.local
 Environment=NODE_ENV=production
-ExecStart=@NODE_BIN@ %h/AION/node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3001
+Environment=AION_LOCAL_DESKTOP=1
+ExecStart=@NODE_BIN@ %h/AION/node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port ${AION_DESKTOP_PORT}
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=15

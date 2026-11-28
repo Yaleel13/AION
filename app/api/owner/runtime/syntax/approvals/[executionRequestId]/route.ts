@@ -1,4 +1,4 @@
-import { hasValidOwnerSession, requireCsrfHeader } from "@/lib/aion/owner-session"
+import { hasOwnerAccess, requireCsrfHeader } from "@/lib/aion/owner-session"
 
 const requestId = /^[0-9a-f]{32}$/
 
@@ -32,7 +32,7 @@ async function proxy(
   executionRequestId: string,
   body?: { approved: boolean },
 ) {
-  if (!hasValidOwnerSession(req.headers.get("cookie"))) return reply({ error: "Owner authentication required." }, 401)
+  if (!hasOwnerAccess(req)) return reply({ error: "Owner authentication required." }, 401)
   if (!requestId.test(executionRequestId)) return reply({ error: "Invalid runtime syntax approval ID." }, 400)
   const ownerToken = (process.env.AION_OWNER_TOKEN ?? "").trim()
   if ((process.env.AION_RUNTIME_MODE ?? "").trim().toLowerCase() !== "local" || !ownerToken) {
@@ -83,7 +83,7 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ executionRequestId: string }> },
 ) {
-  if (!hasValidOwnerSession(req.headers.get("cookie"))) return reply({ error: "Owner authentication required." }, 401)
+  if (!hasOwnerAccess(req)) return reply({ error: "Owner authentication required." }, 401)
   const csrfError = requireCsrfHeader(req)
   if (csrfError) return csrfError
   const target = new URL(req.url)

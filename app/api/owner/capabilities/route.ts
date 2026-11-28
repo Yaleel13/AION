@@ -1,8 +1,8 @@
 import { fetchOwnerUpstream } from "@/lib/aion/owner-upstream"
-import { hasValidOwnerSession } from "@/lib/aion/owner-session"
+import { hasOwnerAccess } from "@/lib/aion/owner-session"
 
 export async function GET(req: Request) {
-  if (!hasValidOwnerSession(req.headers.get("cookie"))) {
+  if (!hasOwnerAccess(req)) {
     return Response.json({ error: "Owner authentication required." }, { status: 401 })
   }
   if (!process.env.AION_OWNER_TOKEN) {

@@ -419,6 +419,19 @@ async def _run_local_syntax_execution(http_request: Request, execute) -> dict:
         await asyncio.gather(job, disconnected, return_exceptions=True)
 
 
+@app.get("/owner/voice/readiness", summary="Check local voice prerequisites without recording")
+async def owner_voice_status(
+    http_request: Request,
+    authorization: str | None = Header(default=None),
+) -> dict:
+    _require_owner(authorization)
+    if not is_loopback_host(http_request.client.host if http_request.client else None):
+        raise HTTPException(status_code=403, detail="Local voice is loopback-only")
+    from aion.owner_voice import owner_voice_readiness
+
+    return await owner_voice_readiness()
+
+
 @app.post("/owner/voice/turn", summary="Run one owner-authorized local voice turn")
 async def owner_voice_turn(
     http_request: Request,

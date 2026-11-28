@@ -59,6 +59,7 @@ def test_transcribe_uses_laptop_tuned_whisper_shape(monkeypatch, tmp_path):
     model.write_bytes(b"model")
     whisper = tmp_path / "whisper-cli"
     whisper.write_text("binary", encoding="utf-8")
+    whisper.chmod(0o700)
     media_root = tmp_path / "media"
     media_root.mkdir()
 

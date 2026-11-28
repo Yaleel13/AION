@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=AION OS
+Comment=Local AION conversation and Boardroom
+Exec=/usr/bin/python3 "@ROOT@/scripts/open_local_desktop.py" --menu
+Icon=@ROOT@/public/aion-desktop.png
+Terminal=false
+Categories=Utility;
+StartupNotify=false

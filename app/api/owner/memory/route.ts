@@ -1,10 +1,10 @@
-import { hasValidOwnerSession } from "@/lib/aion/owner-session"
+import { hasOwnerAccess } from "@/lib/aion/owner-session"
 import { fetchOwnerUpstream } from "@/lib/aion/owner-upstream"
 
 const INSPECTOR_SESSION_ID = "owner-memory-inspector-v1"
 
 export async function GET(req: Request) {
-  if (!hasValidOwnerSession(req.headers.get("cookie"))) {
+  if (!hasOwnerAccess(req)) {
     return Response.json({ error: "Owner authentication required." }, { status: 401 })
   }
   if (!process.env.AION_OWNER_TOKEN) {

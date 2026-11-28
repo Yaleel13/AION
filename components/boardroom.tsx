@@ -103,7 +103,7 @@ function Gate({ icon: Icon, label, value, detail, healthy }: { icon: typeof Data
   )
 }
 
-export function Boardroom({ presence, working, focus, onSubmit, onVoiceToggle, listening, onExit, onOpenConnections }: { presence: PresenceState; working: PresenceState; focus: { venture: string; reasoning: string } | null; onSubmit: (text: string) => void; onVoiceToggle: () => void; listening: boolean; onExit: () => void; onOpenConnections?: () => void }) {
+export function Boardroom({ presence, working, focus, onSubmit, onVoiceToggle, voiceAvailable, listening, onExit, onOpenConnections }: { presence: PresenceState; working: PresenceState; focus: { venture: string; reasoning: string } | null; onSubmit: (text: string) => void; onVoiceToggle: () => void; voiceAvailable: boolean; listening: boolean; onExit: () => void; onOpenConnections?: () => void }) {
   const [status, setStatus] = useState<RuntimeStatusView | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -153,7 +153,7 @@ export function Boardroom({ presence, working, focus, onSubmit, onVoiceToggle, l
 
         <div className="mx-auto flex max-w-4xl flex-col items-center text-center pt-8 sm:pt-0">
           <div className="relative h-24 w-24 overflow-hidden rounded-full border border-cyan/25 bg-cyan/5 shadow-[0_0_42px_rgba(0,190,255,.14)] sm:h-28 sm:w-28">
-            <Image src="/aion-portrait" alt="Aion" fill sizes="(min-width: 640px) 112px, 96px" className="object-cover object-top" />
+            <Image src="/aion-portrait" alt="Aion" unoptimized fill sizes="(min-width: 640px) 112px, 96px" className="object-cover object-top" />
             <div className="pointer-events-none absolute inset-0 rounded-full ring-1 ring-inset ring-white/5" aria-hidden />
           </div>
           <h1 className="mt-3 font-serif text-3xl font-light tracking-[0.12em] text-foreground sm:text-4xl sm:tracking-[0.14em]">BOARDROOM</h1>
@@ -264,7 +264,7 @@ export function Boardroom({ presence, working, focus, onSubmit, onVoiceToggle, l
 
       <div className="sticky inset-x-0 bottom-0 z-30 mt-auto border-t border-cyan/15 bg-background/92 px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl sm:px-4 sm:py-4">
         <div className="mx-auto max-w-3xl">
-          <CommandComposer onSubmit={onSubmit} onVoiceToggle={onVoiceToggle} listening={listening} placeholder="Ask AION about the live runtime, a venture, or a decision…" disabled={working !== "idle" && working !== "complete"} onOpenConnections={onOpenConnections} />
+          <CommandComposer onSubmit={onSubmit} onVoiceToggle={onVoiceToggle} voiceAvailable={voiceAvailable} listening={listening} placeholder="Ask AION about the live runtime, a venture, or a decision…" disabled={working !== "idle" && working !== "complete"} onOpenConnections={onOpenConnections} />
         </div>
       </div>
     </div>
