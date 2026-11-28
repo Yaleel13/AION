@@ -97,7 +97,10 @@ case "${1:-}" in
     esac
     ;;
   health)
-    python3 "$ROOT/scripts/open_local_desktop.py" --check
+    curl --fail --silent --show-error --max-time 5 http://127.0.0.1:8000/health
+    printf '\n'
+    curl --fail --silent --show-error --max-time 10 http://127.0.0.1:3001/api/aion/owner-session
+    printf '\n'
     ;;
   *)
     usage >&2

@@ -437,6 +437,7 @@ export function AionShell({ desktop = false, initialMode = "conversation" }: { d
     <div className="relative flex h-dvh flex-col overflow-hidden bg-background">
       <RuntimeStatusBanner />
       <TopBar
+        desktop={desktop}
         state={presence}
         mode={mode}
         interactionLocked={conversationDisabled}

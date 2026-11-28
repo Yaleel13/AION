@@ -24,7 +24,9 @@ export function TopBar({
   onNotifications,
   onSettings,
   onAccount,
+  desktop = false,
 }: {
+  desktop?: boolean
   state: PresenceState
   mode: InterfaceMode
   interactionLocked?: boolean
@@ -65,7 +67,7 @@ export function TopBar({
         <nav className="hidden items-center gap-1 lg:flex" aria-label="AION OS workspaces">
           <button type="button" onClick={() => jump("conversation")} className="rounded-lg px-3 py-2 text-xs text-cyan transition-colors hover:bg-cyan/6">Command</button>
           <button type="button" onClick={() => jump("aion-presence")} className="rounded-lg px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-cyan/6 hover:text-foreground">Presence</button>
-          <button type="button" onClick={() => jump("system-access")} className="rounded-lg px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-cyan/6 hover:text-foreground">System</button>
+          {!desktop && <button type="button" onClick={() => jump("system-access")} className="rounded-lg px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-cyan/6 hover:text-foreground">System</button>}
         </nav>
       ) : (
         <div className="hidden items-center gap-2 rounded-full border border-cyan/15 bg-surface/40 px-3 py-1.5 sm:flex">

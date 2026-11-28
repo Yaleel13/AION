@@ -162,7 +162,7 @@ export function CommandComposer({
           onKeyDown={handleKeyDown}
           placeholder={listening ? "Listening…" : placeholder}
           aria-label="Message to AION"
-          className="max-h-[200px] min-h-[40px] flex-1 resize-none bg-transparent py-2.5 text-[0.98rem] leading-relaxed text-foreground placeholder:text-muted-foreground/65 focus:outline-none"
+          className="max-h-[200px] min-h-[40px] min-w-0 flex-1 resize-none bg-transparent py-2.5 text-[0.98rem] leading-relaxed text-foreground placeholder:text-muted-foreground/65 focus:outline-none"
         />
 
         <div className="flex shrink-0 items-center gap-1">
