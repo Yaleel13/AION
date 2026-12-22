@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { Github, TerminalSquare, HardDrive, Cloud, Server, Upload, X, Database, CreditCard, BrainCircuit, BarChart3, Globe2 } from "lucide-react"
+import { GitBranch, TerminalSquare, HardDrive, Cloud, Server, Upload, X, Database, CreditCard, BrainCircuit, BarChart3, Globe2 } from "lucide-react"
 
 type ExternalConnection = {
   connected?: boolean
@@ -26,7 +26,7 @@ type ConnectionOption = {
 
 const baseOptions: ConnectionOption[] = [
   { key: "terminal", icon: TerminalSquare, title: "Terminal Session", desc: "Owner-gated repository diagnostics in Vercel Sandbox", uiAction: true },
-  { key: "github", icon: Github, title: "GitHub Repository", desc: "Server-side repository access for source, code changes, and fulfillment assets" },
+  { key: "github", icon: GitBranch, title: "GitHub Repository", desc: "Server-side repository access for source, code changes, and fulfillment assets" },
   { key: "vercel", icon: Cloud, title: "Cloud Deployment", desc: "Production runtime plus deployment-control readiness" },
   { key: "supabase_postgres", icon: Database, title: "Supabase / Postgres", desc: "Durable operational storage and ledgers" },
   { key: "stripe", icon: CreditCard, title: "Stripe", desc: "Checkout and payment collection readiness" },
