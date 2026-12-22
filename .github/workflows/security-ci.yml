@@ -60,8 +60,11 @@ jobs:
           )
           failed=0
           for pattern in "${patterns[@]}"; do
-            if git grep -nE "$pattern" -- . ':(exclude)package-lock.json' ':(exclude)SECURITY.md'; then
+            if git grep -lE "$pattern" -- . ':(exclude)package-lock.json' ':(exclude)SECURITY.md'; then
               failed=1
+            else
+              status=$?
+              if [ "$status" -ne 1 ]; then exit "$status"; fi
             fi
           done
           if [ "$failed" -ne 0 ]; then
