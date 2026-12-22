@@ -6,7 +6,7 @@ import {
   Mic,
   ArrowUp,
   PhoneCall,
-  Github,
+  GitBranch,
   TerminalSquare,
   Paperclip,
   Link2,
@@ -25,7 +25,7 @@ interface CommandComposerProps {
 }
 
 const advancedCapabilities = [
-  { icon: Github, label: "Connect repository", kind: "unavailable" as const, note: "Not connected in the hosted runtime" },
+  { icon: GitBranch, label: "Connect repository", kind: "unavailable" as const, note: "Not connected in the hosted runtime" },
   { icon: FolderGit2, label: "Ask about a project", kind: "prefill" as const, value: "Open project: " },
   { icon: TerminalSquare, label: "Open terminal", kind: "command" as const, value: "Open it in the terminal." },
   { icon: Link2, label: "Research a link", kind: "prefill" as const, value: "Research this link: " },
