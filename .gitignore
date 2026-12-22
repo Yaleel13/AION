@@ -36,3 +36,17 @@ data/activation/
 deploy.log
 deploy_clean.log
 redeploy.log
+
+# Keep working drafts and personal runtime exports outside public Git.
+/docs/revenue/
+/docs/funding/
+/docs/private/
+/private/
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+*.db-shm
+*.db-wal
